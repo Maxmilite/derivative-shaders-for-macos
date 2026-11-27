@@ -30,15 +30,15 @@
 // 15  c0.xy specular（roughness, f0）                                原样
 // 16  c6.x 雾透过率（需 BLOOMY_FOG）                                  原样
 // 17  c3.zw 打包的 specular 原始字节                                  原样
+// 19  c5 天空捕获图（raw，不压 HDR）—— 配合 Deferred0 的坐标自检
 // 18  自定义 uniform: R=BiomeGreenShift/2 G=wetness B=volFogDensity/4
 // =============================================================================
 
-#ifndef DEBUG_VIEW
-#define DEBUG_VIEW 0
-#endif
+#include "/lib/Head/DebugProbe.glsl"
+#define DEBUG_VIEW DEBUG_PROBE
 
 // 必须在 composite 里抢先采样的视图（见文件头说明）
-#define DEBUG_IN_COMPOSITE (DEBUG_VIEW == 2 || DEBUG_VIEW == 6 || DEBUG_VIEW == 7 || DEBUG_VIEW == 11 || DEBUG_VIEW == 17)
+#define DEBUG_IN_COMPOSITE (DEBUG_VIEW == 2 || DEBUG_VIEW == 6 || DEBUG_VIEW == 7 || DEBUG_VIEW == 11 || DEBUG_VIEW == 17 || DEBUG_VIEW == 19)
 
 #include "/lib/Head/Common.inc"
 
@@ -95,6 +95,8 @@ vec3 DebugViewSample(ivec2 texel) {
 	#elif DEBUG_VIEW == 17
 		vec4 raw = texelFetch(colortex3, texel, 0);
 		result = vec3(raw.z, raw.w, 0.0);
+	#elif DEBUG_VIEW == 19
+		result = texelFetch(colortex5, DebugSkyTexel(texel), 0).rgb; // raw（源=c5，槽=c4，避免反馈）
 	#elif DEBUG_VIEW == 18
 		result = vec3(BiomeGreenShift * 0.5, wetness, volFogDensity * 0.25);
 	#else

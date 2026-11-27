@@ -39,7 +39,7 @@ void main() {
 	vec2 screenCoord = gl_FragCoord.xy * screenPixelSize;
 
 	#if DEBUG_IN_COMPOSITE
-		fogData = vec4(DebugViewSample(texel), 1.0);
+		sceneData = DebugViewSample(texel); // sink = c4 (c1 会被 flip)
 		return;
 	#endif
 

@@ -104,7 +104,7 @@ void main() {
 
 	#if DEBUG_VIEW > 0
 		#if DEBUG_IN_COMPOSITE
-			finalData = texelFetch(colortex1, texel, 0).rgb; // composite 已把调试结果写进 c1
+			finalData = texelFetch(colortex4, texel, 0).rgb; // composite 已把调试结果写进 c1
 		#else
 			finalData = DebugViewSample(texel);
 		#endif

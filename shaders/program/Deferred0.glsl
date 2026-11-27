@@ -16,6 +16,7 @@ flat in vec3 sunIlluminance;
 flat in vec3 moonIlluminance;
 
 #include "/lib/Head/Common.inc"
+#include "/lib/Head/DebugProbe.glsl"
 
 //----------------------------------------------------------------------------//
 
@@ -281,6 +282,17 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+#if DEBUG_PROBE == 19
+	// [自检] 输出归一化坐标，用于确定天空捕获区的真实范围/朝向：
+	//   R = x/256   G = y/512   B = 0.5(无云分支) / 0.0(有云分支)   网格线 +0.08
+	vec2 probe = gl_FragCoord.xy;
+	float grid = step(mod(probe.x, 16.0), 0.999) + step(mod(probe.y, 16.0), 0.999);
+	vec3 ramp = vec3(probe.x / 256.0, probe.y / 512.0,
+	                 probe.y < skyCaptureRes.y + 2.0 ? 0.5 : 0.0) + grid * 0.08;
+	transmittanceOut = ramp;  // c4
+	colortex5Out     = ramp;  // c5
+	return;
+#endif
 	if (int(gl_FragCoord.x) == skyCaptureRes.x) {
 		switch (int(gl_FragCoord.y)) {
 		case 0:
