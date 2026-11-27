@@ -53,6 +53,26 @@ vec2 BlockerSearch(in vec3 shadowProjPos, in float dither) {
 	return vec2(searchDepth * shadowProjection[0].x, sssDepth * shadowProjectionInverse[2].z);
 }
 
+// macOS 移植: Apple 的 GL-on-Metal 上 sampler2DShadow 的硬件比较采样恒返回 0，
+// 整个场景被判成全遮挡。改为手动复刻硬件 PCF 的行为：取 2x2 邻居深度各自做 step 比较，
+// 再按纹理坐标的小数部分做双线性混合 —— 与 NVIDIA 上 sampler2DShadow 的结果等效。
+float ShadowBilinear(sampler2D shadowSampler, vec2 coord, float z) {
+	vec2 res = vec2(realShadowMapRes);
+	vec2 tc = coord * res - 0.5;
+	vec2 f = fract(tc);
+	ivec2 i = ivec2(floor(tc));
+	ivec2 hi = ivec2(res) - 1;
+	float d00 = step(z, texelFetch(shadowSampler, clamp(i,                ivec2(0), hi), 0).x);
+	float d10 = step(z, texelFetch(shadowSampler, clamp(i + ivec2(1, 0), ivec2(0), hi), 0).x);
+	float d01 = step(z, texelFetch(shadowSampler, clamp(i + ivec2(0, 1), ivec2(0), hi), 0).x);
+	float d11 = step(z, texelFetch(shadowSampler, clamp(i + ivec2(1, 1), ivec2(0), hi), 0).x);
+	return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+}
+float ShadowBilinear1(vec2 coord, float z) { return ShadowBilinear(shadowtex1, coord, z); }
+#ifdef COLORED_SHADOWS
+float ShadowBilinear0(vec2 coord, float z) { return ShadowBilinear(shadowtex0, coord, z); }
+#endif
+
 vec3 PercentageCloserFilter(in vec3 shadowProjPos, in float dither, in float penumbraScale) {
 	shadowProjPos.z -= 1e-4 - dither * 5e-5;
 
@@ -68,15 +88,12 @@ vec3 PercentageCloserFilter(in vec3 shadowProjPos, in float dither, in float pen
 		float fi = float(i) + dither;
 		vec2 sampleCoord = shadowProjPos.xy + rot * sqrt(fi * rSteps);
 
-		// macOS 移植: Apple 的 GL-on-Metal 上 sampler2DShadow 的硬件比较采样恒返回 0
-		// （texture/textureLod 都拿不到阴影图形，整个场景被判为全遮挡、阴影完全消失）。
-		// 改为读 shadowtex0/1 的原始深度，手动做 step 比较（硬件 2x2 双线性 PCF 也用不上）。
-		ivec2 sampleTexel = clamp(ivec2(sampleCoord * realShadowMapRes), ivec2(0), ivec2(realShadowMapRes) - 1);
-		float sampleDepth1 = step(shadowProjPos.z, texelFetch(shadowtex1, sampleTexel, 0).x);
+		float sampleDepth1 = ShadowBilinear1(sampleCoord, shadowProjPos.z);
 
 	#ifdef COLORED_SHADOWS
-		float sampleDepth0 = step(shadowProjPos.z, texelFetch(shadowtex0, sampleTexel, 0).x);
+		float sampleDepth0 = ShadowBilinear0(sampleCoord, shadowProjPos.z);
 		if (sampleDepth0 != sampleDepth1) {
+			ivec2 sampleTexel = clamp(ivec2(sampleCoord * realShadowMapRes), ivec2(0), ivec2(realShadowMapRes) - 1);
 			result += pow4(texelFetch(shadowcolor0, sampleTexel, 0).rgb) * sampleDepth1;
 		} else 
 	#endif
