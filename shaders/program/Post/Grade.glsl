@@ -1,6 +1,7 @@
 
 #include "/lib/Head/Common.inc"
 #include "/lib/Head/Uniforms.inc"
+#include "/lib/Post/DebugView.glsl"
 
 //--// Internal Settings //---------------------------------------------------//
 
@@ -221,6 +222,10 @@ vec3 Contrast(in vec3 color) {
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	#if DEBUG_PROBE == 23
+		sceneColor = vec3(texelFetch(colortex5, ivec2(0), 0).a * 0.05); // exposure/20 映射到 0..1
+		return;
+	#endif
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 	#ifdef MOTION_BLUR
 		vec3 color = texelFetch(colortex2, texel, 0).rgb;

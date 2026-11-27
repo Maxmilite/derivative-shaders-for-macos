@@ -31,6 +31,8 @@
 // 16  c6.x 雾透过率（需 BLOOMY_FOG）                                  原样
 // 17  c3.zw 打包的 specular 原始字节                                  原样
 // 19  c5 天空捕获图（raw，不压 HDR）—— 配合 Deferred0 的坐标自检
+// 21  场景 HDR 的 log2 编码（不裁切，看真实动态范围）
+// 22  场景 HDR 线性裁剪在 1.0（白 = 曝光前已超白 = 过曝）
 // 18  自定义 uniform: R=BiomeGreenShift/2 G=wetness B=volFogDensity/4
 // =============================================================================
 
@@ -43,7 +45,8 @@
 // c4 在 composite 里是"读+写同一缓冲"（反馈回路 → 驱动返回 0），
 // 所以读 c4 的视图改在 composite3(Temporal) 采样：它读 c4 但不写 c4，
 // 结果写进 c5，final 直接读 c5（调试时关掉 flip.composite1.colortex5）。
-#define DEBUG_IN_TEMPORAL (DEBUG_VIEW == 11)
+#define DEBUG_IN_TEMPORAL (DEBUG_VIEW == 11 || DEBUG_VIEW == 21 || DEBUG_VIEW == 22)
+#define DEBUG_IN_GRADE (DEBUG_VIEW == 23)
 
 #include "/lib/Head/Common.inc"
 
@@ -100,6 +103,12 @@ vec3 DebugViewSample(ivec2 texel) {
 	#elif DEBUG_VIEW == 17
 		vec4 raw = texelFetch(colortex3, texel, 0);
 		result = vec3(raw.z, raw.w, 0.0);
+	#elif DEBUG_VIEW == 21
+		// log2 编码：1e-3..16 映射到 0..1，中灰 ≈ 1.0，不裁切任何信息
+		result = saturate((log2(max(texelFetch(colortex4, texel, 0).rgb, 1e-3)) + 10.0) / 14.0);
+	#elif DEBUG_VIEW == 22
+		// 线性、裁切在 1.0：白 = 该通道 ≥ 1.0（即"曝光前就已经超白"）
+		result = saturate(texelFetch(colortex4, texel, 0).rgb);
 	#elif DEBUG_VIEW == 19
 		result = texelFetch(colortex5, DebugSkyTexel(texel), 0).rgb; // raw（源=c5，槽=c4，避免反馈）
 	#elif DEBUG_VIEW == 18

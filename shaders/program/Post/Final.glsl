@@ -104,7 +104,11 @@ void main() {
 
 	#if DEBUG_VIEW > 0
 		#if DEBUG_IN_COMPOSITE
-			finalData = texelFetch(colortex4, texel, 0).rgb; // composite 已把调试结果写进 c1
+			finalData = texelFetch(colortex4, texel, 0).rgb; // composite 写进 c4
+		#elif DEBUG_IN_GRADE
+			finalData = texelFetch(colortex3, texel, 0).rgb; // Grade 写进 c3
+		#elif DEBUG_IN_TEMPORAL
+			finalData = texelFetch(colortex5, texel, 0).rgb; // Temporal 写进 c5
 		#else
 			finalData = DebugViewSample(texel);
 		#endif
