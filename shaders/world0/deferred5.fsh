@@ -180,13 +180,24 @@ void main() {
 		if (maxOf(transmittance) > 1e-4) {
 			vec3 sunmoon = RenderSun(worldDir, worldSunVector);
 			sunmoon += albedo * 2.0 * step(0.06, albedo.g) * (0.2 + nightVision);
-			sunmoon += RenderStars(worldDir);
 
 			#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
 				sunmoon *= cloudData.a;
 			#endif
 
 			sceneData += sunmoon * transmittance;
+		}
+
+		// macOS 移植: 星空原本和日月一起被上面的 transmittance 门控，夜间该透过率恒为 0，
+		// 于是整段（含 RenderStars）被跳过，夜空纯黑。星星与太阳透过率无关，单独叠加。
+		{
+			vec3 stars = RenderStars(worldDir);
+
+			#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
+				stars *= cloudData.a;
+			#endif
+
+			sceneData += stars;
 		}
 
 		specularData = vec2(1.0, 0.0);
