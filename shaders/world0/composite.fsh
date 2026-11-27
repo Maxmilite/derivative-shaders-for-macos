@@ -31,10 +31,17 @@ flat in vec3 skyIlluminance;
 
 #include "/lib/Water/WaterFog.glsl"
 
+#include "/lib/Post/DebugView.glsl"
+
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 	vec2 screenCoord = gl_FragCoord.xy * screenPixelSize;
+
+	#if DEBUG_IN_COMPOSITE
+		fogData = vec4(DebugViewSample(texel), 1.0);
+		return;
+	#endif
 
 	vec3 gbuffer7 = texelFetch(colortex7, texel, 0).rgb;
 	int materialIDT = int(gbuffer7.z * 255.0);
