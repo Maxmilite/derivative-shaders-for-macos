@@ -33,8 +33,8 @@ vec2 BlockerSearch(in vec3 shadowProjPos, in float dither) {
 	float searchRadius = 2.0 * shadowProjection[0].x;
 
 	vec2 rot = cossin(dither * TAU) * searchRadius;
-	const vec2 angleStep = cossin(TAU * 0.125);
-	const mat2 rotStep = mat2(angleStep, -angleStep.y, angleStep.x);
+	vec2 angleStep = cossin(TAU * 0.125);
+	mat2 rotStep = mat2(angleStep, -angleStep.y, angleStep.x);
 	for (uint i = 0u; i < 8u; ++i, rot *= rotStep) {
 		float fi = float(i) + dither;
 		vec2 sampleCoord = shadowProjPos.xy + rot * sqrt(fi * 0.125);
@@ -57,21 +57,24 @@ vec3 PercentageCloserFilter(in vec3 shadowProjPos, in float dither, in float pen
 	shadowProjPos.z -= 1e-4 - dither * 5e-5;
 
 	// const uint steps = 16u;
-	const float rSteps = 1.0 / float(PCF_SAMPLES);
+	float rSteps = 1.0 / float(PCF_SAMPLES);
 
 	vec3 result = vec3(0.0);
 
 	vec2 rot = cossin(dither * TAU) * penumbraScale;
-	const vec2 angleStep = cossin(TAU * 0.125);
-	const mat2 rotStep = mat2(angleStep, -angleStep.y, angleStep.x);
+	vec2 angleStep = cossin(TAU * 0.125);
+	mat2 rotStep = mat2(angleStep, -angleStep.y, angleStep.x);
 	for (uint i = 0u; i < PCF_SAMPLES; ++i, rot *= rotStep) {
 		float fi = float(i) + dither;
 		vec2 sampleCoord = shadowProjPos.xy + rot * sqrt(fi * rSteps);
 
-		float sampleDepth1 = textureLod(shadowtex1, vec3(sampleCoord, shadowProjPos.z), 0).x;
+		// macOS 移植: Apple 的 GL-on-Metal 上 sampler2DShadow 的硬件比较采样恒返回 0
+		// （texture/textureLod 都拿不到阴影图形，整个场景被判为全遮挡、阴影完全消失）。
+		// 改为读 shadowtex0/1 的原始深度，手动做 step 比较（硬件 2x2 双线性 PCF 也用不上）。
+		ivec2 sampleTexel = clamp(ivec2(sampleCoord * realShadowMapRes), ivec2(0), ivec2(realShadowMapRes) - 1);
+		float sampleDepth1 = step(shadowProjPos.z, texelFetch(shadowtex1, sampleTexel, 0).x);
 
 	#ifdef COLORED_SHADOWS
-		ivec2 sampleTexel = ivec2(sampleCoord * realShadowMapRes);
 		float sampleDepth0 = step(shadowProjPos.z, texelFetch(shadowtex0, sampleTexel, 0).x);
 		if (sampleDepth0 != sampleDepth1) {
 			result += pow4(texelFetch(shadowcolor0, sampleTexel, 0).rgb) * sampleDepth1;

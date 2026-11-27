@@ -131,7 +131,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 						#ifdef DARK_END
 							bool darkEnd = bossBattle == 2 || bossBattle == 3;
 						#else
-							const bool darkEnd = false;
+							bool darkEnd = false;
 						#endif
 						vec3 sunDisc = RenderSun(rayDirWorld, worldSunVector);
 						sunDisc *= vec3(0.99, 0.93, 0.65) * 0.1;
@@ -168,7 +168,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 				#ifdef DARK_END
 					bool darkEnd = bossBattle == 2 || bossBattle == 3;
 				#else
-					const bool darkEnd = false;
+					bool darkEnd = false;
 				#endif
 				vec3 sunDisc = RenderSun(rayDirWorld, worldSunVector);
 				sunDisc *= vec3(0.99, 0.93, 0.65) * 0.1;

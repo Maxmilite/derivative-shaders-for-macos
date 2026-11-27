@@ -54,7 +54,7 @@ vec3 CASFilter(in ivec2 texel) {
 //----------------------------------------------------------------------------//
 
 //approximation from SMAA presentation from siggraph 2016
-vec3 textureCatmullRomFast(in sampler2D tex, in vec2 position, in const float sharpness) {
+vec3 textureCatmullRomFast(in sampler2D tex, in vec2 position, const float sharpness) {
 	//vec2 screenSize = textureSize(sampler, 0);
 	//vec2 screenPixelSize = 1.0 / screenSize;
 

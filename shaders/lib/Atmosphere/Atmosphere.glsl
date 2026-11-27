@@ -10,37 +10,37 @@ vec3 lightningColor = isLightningFlashing * vec3(0.45, 0.43, 1.0) * 0.03;
 #endif
 
 vec4 ToSH(float value, vec3 dir) {
-	const vec2 foo = vec2(0.5 * PI * sqrt(rPI), 0.3849 * PI * sqrt(0.75 * rPI));
+	vec2 foo = vec2(0.5 * PI * sqrt(rPI), 0.3849 * PI * sqrt(0.75 * rPI));
     return vec4(foo.x, foo.y * dir.yzx) * value;
 }
 
 vec3 FromSH(vec4 cR, vec4 cG, vec4 cB, vec3 lightDir) {
-	const vec2 foo = vec2(0.5 * sqrt(rPI), sqrt(0.75 * rPI));
+	vec2 foo = vec2(0.5 * sqrt(rPI), sqrt(0.75 * rPI));
     vec4 sh = vec4(foo.x, foo.y * lightDir.yzx);
 
     return vec3(dot(sh, cR), dot(sh, cG), dot(sh, cB));
 }
 
 float RayleighPhase(in float cosTheta) {
-	const float c = 3.0 / 16.0 * rPI;
+	float c = 3.0 / 16.0 * rPI;
 	return cosTheta * cosTheta * c + c;
 }
 
-float HenyeyGreensteinPhase(in float cosTheta, in const float g) {
-	const float gg = g * g;
+float HenyeyGreensteinPhase(in float cosTheta, const float g) {
+	float gg = g * g;
     float phase = 1.0 + gg - 2.0 * g * cosTheta;
     return oneMinus(gg) / (4.0 * PI * phase * sqrt(phase));
 }
 
-float CornetteShanksPhase(in float cosTheta, in const float g) {
-	const float gg = g * g;
+float CornetteShanksPhase(in float cosTheta, const float g) {
+	float gg = g * g;
   	float a = oneMinus(gg) * rcp(2.0 + gg) * 3.0 * rPI;
   	float b = (1.0 + sqr(cosTheta)) * pow((1.0 + gg - 2.0 * g * cosTheta), -1.5);
   	return a * b * 0.125;
 }
 
-float MiePhaseClouds(in float cosTheta, in const vec3 g, in const vec3 w) {
-	const vec3 gg = g * g;
+float MiePhaseClouds(in float cosTheta, const vec3 g, const vec3 w) {
+	vec3 gg = g * g;
 	vec3 a = (0.75 * oneMinus(gg)) * rcp(2.0 + gg)/* * rTAU*/;
 	vec3 b = (1.0 + sqr(cosTheta)) * pow(1.0 + gg - 2.0 * g * cosTheta, vec3(-1.5));
 
@@ -288,7 +288,7 @@ vec2 GetTransmittanceTextureUvFromRMu(
     float mu
     ) {
         // Distance to top atmosphere boundary for a horizontal ray at ground level.
-        const float H = sqrt(atmosphere_top_radius_sq - atmosphere_bottom_radius_sq);
+        float H = sqrt(atmosphere_top_radius_sq - atmosphere_bottom_radius_sq);
 
         // Distance to the horizon.
         float rho = SafeSqrt(r * r - atmosphere_bottom_radius_sq);
@@ -764,13 +764,13 @@ vec3 RenderSun(in vec3 worldDir, in vec3 sunVector) {
 	// const float sunAngularRadius = 1e-2;
 
 	//const vec3 sunIlluminance = vec3(1.0, 0.973, 0.961) * 126.6e3;
-	const vec3 sunIlluminance = vec3(1.026186824, 0.9881671071, 1.015787125) * 126.6e3;
+	vec3 sunIlluminance = vec3(1.026186824, 0.9881671071, 1.015787125) * 126.6e3;
 
     float cosTheta = dot(worldDir, sunVector);
     float centerToEdge = saturate(fastAcos(cosTheta) / sun_angular_radius);
     if (cosTheta < cos(sun_angular_radius)) return vec3(0.0);
 
-	const vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
+	vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
 
     vec3 factor = pow(vec3(1.0 - centerToEdge * centerToEdge), alpha * 0.5);
     vec3 finalLuminance = sunIlluminance / coneAngleToSolidAngle(sun_angular_radius) * factor;
@@ -781,13 +781,13 @@ vec3 RenderSun(in vec3 worldDir, in vec3 sunVector) {
 }
 
 vec3 RenderSunReflection(in vec3 worldDir, in vec3 sunVector) {
-	const vec3 sunIlluminance = vec3(1.026186824, 0.9881671071, 1.015787125) * 126.6e3;
+	vec3 sunIlluminance = vec3(1.026186824, 0.9881671071, 1.015787125) * 126.6e3;
 
     float cosTheta = dot(worldDir, sunVector);
     float centerToEdge = saturate(fastAcos(cosTheta) / 0.05);
     if (cosTheta < cos(0.05)) return vec3(0.0);
 
-	const vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
+	vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
 
     vec3 factor = pow(vec3(1.0 - centerToEdge * centerToEdge), alpha * 0.5);
     vec3 finalLuminance = sunIlluminance / coneAngleToSolidAngle(0.05) * factor;
@@ -807,11 +807,11 @@ vec3 RenderMoonReflection(in vec3 worldDir, in vec3 sunVector) {
 }
 
 vec3 RenderStars(in vec3 worldDir) {
-	const float scale = 256.0;
-	const float coverage = 0.1 * STARS_COVERAGE;
-	const float maxLuminance = 0.6 * STARS_INTENSITY;
-	const float minTemperature = 4000.0;
-	const float maxTemperature = 8000.0;
+	float scale = 256.0;
+	float coverage = 0.1 * STARS_COVERAGE;
+	float maxLuminance = 0.6 * STARS_INTENSITY;
+	float minTemperature = 4000.0;
+	float maxTemperature = 8000.0;
 
 	//float visibility = curve(saturate(worldDir.y));
 

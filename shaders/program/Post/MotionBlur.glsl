@@ -26,7 +26,7 @@ vec3 MotionBlur() {
 	if (length(velocity) < 1e-7) return texelFetch(colortex5, texel, 0).rgb;
 
     //velocity = clamp(velocity * 0.1, -0.28, 0.28);
-	const float rSteps = rcp(float(MOTION_BLUR_SAMPLES));
+	float rSteps = rcp(float(MOTION_BLUR_SAMPLES));
 	velocity *= MOTION_BLUR_STRENGTH * rSteps / (1.0 + length(velocity));
 
 	float dither = InterleavedGradientNoise(gl_FragCoord.xy);

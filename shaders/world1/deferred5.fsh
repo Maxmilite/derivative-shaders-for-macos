@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 
 #define IS_END
@@ -6,7 +6,7 @@
 layout(location = 0) out vec2 specularData;
 layout(location = 1) out vec3 sceneData;
 
-uniform sampler2DShadow shadowtex1;
+uniform sampler2D shadowtex1; // macOS 移植: 原为 sampler2DShadow（硬件 PCF 在此驱动恒返回 0）
 uniform sampler2D shadowtex0;
 uniform sampler2D shadowcolor0;
 uniform sampler2D shadowcolor1;
@@ -31,7 +31,7 @@ flat in vec3 blocklightColor;
 #ifdef DARK_END
 	bool darkEnd = bossBattle == 2 || bossBattle == 3;
 #else
-	const bool darkEnd = false;
+	bool darkEnd = false;
 #endif
 
 //----// STRUCTS //-------------------------------------------------------------------------------//
@@ -43,8 +43,8 @@ flat in vec3 blocklightColor;
 
 #include "/lib/Head/Functions.inc"
 
-float HenyeyGreensteinPhase(in float cosTheta, in const float g) { // Henyey Greenstein
-  	const float gg = sqr(g);
+float HenyeyGreensteinPhase(in float cosTheta, const float g) { // Henyey Greenstein
+  	float gg = sqr(g);
     float phase = 1.0 + gg - 2.0 * g * cosTheta;
     return oneMinus(gg) / (4.0 * PI * phase * (phase * 0.5 + 0.5));
 }
@@ -97,18 +97,18 @@ vec3 RenderSun(in vec3 worldDir, in vec3 sunVector) {
 	//const float sunDist = 149.6e6;
 
 	//const float sunAngularRadius = sunRadius / sunDist * 0.5;
-	const float sunAngularRadius = TAU / 360.0;
+	float sunAngularRadius = TAU / 360.0;
 
 	//const vec3 sunIlluminance = vec3(1.0, 0.973, 0.961) * 126.6e3;
-	const vec3 sunIlluminance = vec3(1.0, 0.973, 0.961) * 0.2;
-	const vec3 sunLuminance = sunIlluminance / coneAngleToSolidAngle(sunAngularRadius);
+	vec3 sunIlluminance = vec3(1.0, 0.973, 0.961) * 0.2;
+	vec3 sunLuminance = sunIlluminance / coneAngleToSolidAngle(sunAngularRadius);
 
     float cosTheta = dot(worldDir, sunVector);
     float centerToEdge = saturate(fastAcos(cosTheta) / sunAngularRadius);
     float cosSunRadius = cos(sunAngularRadius);
     if (cosTheta < cosSunRadius) return vec3(0.0);
 
-	const vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
+	vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
 
     vec3 factor = pow(vec3(1.0 - centerToEdge * centerToEdge), alpha * 0.5);
     vec3 finalLuminance = sunLuminance * factor;
@@ -119,11 +119,11 @@ vec3 RenderSun(in vec3 worldDir, in vec3 sunVector) {
 }
 
 vec3 RenderStars(in vec3 worldDir) {
-	const float scale = 288.0;
-	const float coverage = 0.02;
-	const float maxLuminance = 5.0;
-	const int minTemperature = 4000;
-	const int maxTemperature = 8000;
+	float scale = 288.0;
+	float coverage = 0.02;
+	float maxLuminance = 5.0;
+	int minTemperature = 4000;
+	int maxTemperature = 8000;
 
 	float visibility = oneMinus(exp2(-max0(worldDir.y) * 2.0));
 

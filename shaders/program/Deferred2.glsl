@@ -14,18 +14,18 @@ layout(location = 0) out vec4 indirectData;
 	/* DRAWBUFFERS:01 */
 
 	#if TEMPORAL_UPSCALING == 2
-		const ivec2[4] checkerboardOffset = ivec2[4](
+		ivec2[4] checkerboardOffset = ivec2[4](
 			ivec2(0, 0), ivec2(1, 1),
 			ivec2(1, 0), ivec2(0, 1)
 		);
 	#elif TEMPORAL_UPSCALING == 3
-		const ivec2[9] checkerboardOffset = ivec2[9](
+		ivec2[9] checkerboardOffset = ivec2[9](
 			ivec2(0, 0), ivec2(2, 0), ivec2(0, 2),
 			ivec2(2, 2), ivec2(1, 1), ivec2(1, 0),
 			ivec2(1, 2), ivec2(0, 1), ivec2(2, 1)
 		);
 	#elif TEMPORAL_UPSCALING == 4
-		const ivec2[16] checkerboardOffset = ivec2[16](
+		ivec2[16] checkerboardOffset = ivec2[16](
 			ivec2(0, 0), ivec2(2, 0), ivec2(0, 2), ivec2(2, 2),
 			ivec2(1, 1), ivec2(3, 1), ivec2(1, 3), ivec2(3, 3),
 			ivec2(1, 0), ivec2(3, 0), ivec2(1, 2), ivec2(3, 2),
@@ -224,7 +224,7 @@ void main() {
 			skyboxData = textureBicubic(colortex2, min(screenCoord * rcp(float(TEMPORAL_UPSCALING)), rcp(TEMPORAL_UPSCALING) - screenPixelSize));
 			// skyboxData = texelFetch(colortex2, clamp(texel / TEMPORAL_UPSCALING, ivec2(0), ivec2(screenSize) / TEMPORAL_UPSCALING - 1), 0);
 		} else {
-			const int cloudsRenderFactor = TEMPORAL_UPSCALING * TEMPORAL_UPSCALING;
+			int cloudsRenderFactor = TEMPORAL_UPSCALING * TEMPORAL_UPSCALING;
 
 			ivec2 offset = checkerboardOffset[frameCounter % cloudsRenderFactor];
 			ivec2 currentTexel = clamp((texel - offset) / TEMPORAL_UPSCALING, ivec2(0), ivec2(screenSize) / TEMPORAL_UPSCALING - 1);

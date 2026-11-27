@@ -49,22 +49,22 @@ void main() {
         float focusDist = GetDepthLinear(focus);
     #endif
 
-    const float focalLength = 0.5 * 0.035 * gbufferProjection[1][1];
-    const float aperture = focalLength / CAMERA_APERTURE;
+    float focalLength = 0.5 * 0.035 * gbufferProjection[1][1];
+    float aperture = focalLength / CAMERA_APERTURE;
 
     float dist = GetDepthLinear(depth);
     // float focusDist = GetDepthLinear(focus);
 
 	vec2 CoC = CalculateCoC(focusDist, dist, aperture, focalLength) * vec2(DOF_ANAMORPHIC_RATIO, aspectRatio);
 	CoC *= screenSize * DOF_INTENSITY * 1e3 * TAU;
-	const float goldenAngle = TAU / (PHI1 + 1.0);
-	const mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
+	float goldenAngle = TAU / (PHI1 + 1.0);
+	mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
 
 	float noise = BlueNoiseTemporal();
 	vec2 rot = cossin(noise * TAU) * CoC;
 
     sceneData = vec3(0.0);
-	const float rSteps = 1.0 / DOF_SAMPLES;
+	float rSteps = 1.0 / DOF_SAMPLES;
 
     #ifdef DOF_CHROMA_DISPERSION
     	// ivec2 chromaOffset = ivec2(dotSelf(screenCoord - 0.5) * 2.0);

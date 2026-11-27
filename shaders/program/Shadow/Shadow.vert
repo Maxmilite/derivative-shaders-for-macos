@@ -29,15 +29,18 @@ uniform mat4 shadowProjection;
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	mat3 tbn = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
 	if (blockEntityId == 10030) {
 		gl_Position = vec4(-1.0);
+		tbnMatrix = tbn;
 		return;
 	}
 
-    tbnMatrix[2] = normalize(gl_NormalMatrix * gl_Normal);
+    tbn[2] = normalize(gl_NormalMatrix * gl_Normal);
 	#ifdef SHADOW_BACKFACE_CULLING
-		if (tbnMatrix[2].z < 0.0) {
+		if (tbn[2].z < 0.0) {
 			gl_Position = vec4(-1.0);
+			tbnMatrix = tbn;
 			return;
 		}
 	#endif
@@ -46,8 +49,8 @@ void main() {
 
 	isWater = 0.0;
 	if (int(mc_Entity.x) == 10017) {
-		tbnMatrix[0] = normalize(gl_NormalMatrix * at_tangent.xyz);
-		tbnMatrix[1] = cross(tbnMatrix[0], tbnMatrix[2]) * sign(at_tangent.w);
+		tbn[0] = normalize(gl_NormalMatrix * at_tangent.xyz);
+		tbn[1] = cross(tbn[0], tbn[2]) * sign(at_tangent.w);
 
 		isWater = 1.0;
 	}
@@ -60,4 +63,5 @@ void main() {
 
 	gl_Position.xyz = DistortShadowSpace(projMAD(gl_ProjectionMatrix, viewPos));
 	gl_Position.w = 1.0;
+	tbnMatrix = tbn;
 }

@@ -15,8 +15,8 @@ vec3 fastRefract(in vec3 dir, in vec3 normal, in float eta) {
 #define RAYTRACE_SAMPLES 16 // [4 8 12 16 24 32 48 64 128 256 512]
 
 bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
-    const float maxLength = 1.0 / steps;
-    const float minLength = length(screenPixelSize);
+    float maxLength = 1.0 / steps;
+    float minLength = length(screenPixelSize);
     //float maxDist = far * sqrt(3.0);
     //float rayLength = ((viewPos.z + rayDir.z * maxDist) > -near) ?
     //                (-near - viewPos.z) / rayDir.z : maxDist;

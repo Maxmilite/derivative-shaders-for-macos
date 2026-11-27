@@ -60,8 +60,17 @@ uint triple32(uint x) {
     return x;
 }
 
-uint randState = triple32(uint(gl_FragCoord.x + viewWidth * gl_FragCoord.y) + uint(viewWidth * viewHeight) * frameCounter);
-uint RandNext() { return randState = triple32(randState); }
+// macOS: 全局变量不能拿 gl_FragCoord / uniform 初始化（非法 GLSL）。
+// NVIDIA 放行，Apple 的 GLSL 编译器会直接在 glLinkProgram 里 SIGSEGV。改成首次调用时惰性初始化。
+uint randState = 0u;
+bool randStateReady = false;
+uint RandNext() {
+	if (!randStateReady) {
+		randState = triple32(uint(gl_FragCoord.x + viewWidth * gl_FragCoord.y) + uint(viewWidth * viewHeight) * frameCounter);
+		randStateReady = true;
+	}
+	return randState = triple32(randState);
+}
 //#define RandNext2()  uvec2(RandNext(), RandNext())
 //#define RandNext3()  uvec3(RandNext2(), RandNext())
 //#define RandNext4()  uvec4(RandNext3(), RandNext())
@@ -87,23 +96,23 @@ const float PHI2 = 1.32471795724;
 //const float PHI3 = 1.22074408460;
 
 float R1(in int n, in float seed) {
-    const float alpha = 1.0 / PHI1;
+    float alpha = 1.0 / PHI1;
 	return fract(seed + n * alpha);
 }
 /*
 vec2 R2(in int n, in vec2 seed) {
-    const vec2 alpha = 1.0 / vec2(PHI2, PHI2 * PHI2);
+    vec2 alpha = 1.0 / vec2(PHI2, PHI2 * PHI2);
 	return fract(seed + n * alpha);
 }
 
 vec3 R3(in int n, in vec3 seed) {
-    const vec3 alpha = 1.0 / vec3(PHI3, PHI3 * PHI3, PHI3 * PHI3 * PHI3);
+    vec3 alpha = 1.0 / vec3(PHI3, PHI3 * PHI3, PHI3 * PHI3 * PHI3);
 	return fract(seed + n * alpha);
 }
 */
 
 vec2 R2(in float n) {
-	const vec2 alpha = 1.0 / vec2(PHI2, PHI2 * PHI2);
+	vec2 alpha = 1.0 / vec2(PHI2, PHI2 * PHI2);
 	return fract(0.5 + n * alpha);
 }
 

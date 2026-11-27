@@ -40,6 +40,7 @@ out vec2 lightmap;
 //#define PLANTS_TOUCH_EFFECTS
 
 void main() {
+	mat3 tbn = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
 	tint = gl_Color;
 	texcoord = gl_MultiTexCoord0.xy;
 
@@ -55,10 +56,10 @@ void main() {
 
 	vec4 position = gbufferModelViewInverse * gl_ModelViewMatrix * gl_Vertex;
 
-    tbnMatrix[2] = normalize(gl_NormalMatrix * gl_Normal);
+    tbn[2] = normalize(gl_NormalMatrix * gl_Normal);
 	#if defined MC_NORMAL_MAP || defined RAIN_SPLASH_EFFECT
-		tbnMatrix[0] = normalize(gl_NormalMatrix * at_tangent.xyz);
-		tbnMatrix[1] = cross(tbnMatrix[0], tbnMatrix[2]) * sign(at_tangent.w);
+		tbn[0] = normalize(gl_NormalMatrix * at_tangent.xyz);
+		tbn[1] = cross(tbn[0], tbn[2]) * sign(at_tangent.w);
 	#endif
 
 	materialIDs = uint(max0(mc_Entity.x - 1e4));
@@ -81,7 +82,7 @@ void main() {
 		float tick = frameTimeCounter * PI;
 
 		float grassWeight = step(gl_MultiTexCoord0.y, mc_midTexCoord.y);
-		const float lightWeight = pow4(saturate(lightmap.y * 1.5 - 0.5));
+		float lightWeight = pow4(saturate(lightmap.y * 1.5 - 0.5));
 
 		if (materialIDs == 5u) {
 			grassWeight *= 0.8;
@@ -122,4 +123,5 @@ void main() {
 	#endif
 
 	viewPos = mat3(gl_ModelViewMatrix) * gl_Vertex.xyz + gl_ModelViewMatrix[3].xyz;
+	tbnMatrix = tbn;
 }

@@ -21,6 +21,7 @@ flat out uint materialIDs;
 #include "/lib/Head/Common.inc"
 
 void main() {
+	mat3 tbn = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
 	tint = gl_Color;
 	// texcoord = mat2(gl_TextureMatrix[0]) * gl_MultiTexCoord0.xy + gl_TextureMatrix[0][3].xy;
 
@@ -33,12 +34,13 @@ void main() {
 
 	minecraftPos = transMAD(gbufferModelViewInverse, viewPos.xyz) + cameraPosition;
 
-    tbnMatrix[2] = normalize(gl_NormalMatrix * gl_Normal);
-    tbnMatrix[0] = normalize(gbufferModelView[0].xyz);
-    tbnMatrix[1] = normalize(gbufferModelView[2].xyz);
+    tbn[2] = normalize(gl_NormalMatrix * gl_Normal);
+    tbn[0] = normalize(gbufferModelView[0].xyz);
+    tbn[1] = normalize(gbufferModelView[2].xyz);
 
 	lightmap = mat2(gl_TextureMatrix[1]) * gl_MultiTexCoord1.xy + gl_TextureMatrix[1][3].xy;
 	lightmap = saturate((lightmap - 0.03125) * 1.06667);
 
 	materialIDs = dhMaterialId == DH_BLOCK_WATER ? 17u : 16u;
+	tbnMatrix = tbn;
 }

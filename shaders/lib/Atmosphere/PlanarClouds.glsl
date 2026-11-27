@@ -21,8 +21,8 @@
 
     	float localCoverage = texture(noisetex, position * 2e-3 + 0.15).x;
 
-		const float goldenAngle = TAU / (PHI1 + 1.0);
-		const mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
+		float goldenAngle = TAU / (PHI1 + 1.0);
+		mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
 
 		float amplitude = 0.5;
 		float noise = GetCloudsNoise(position);

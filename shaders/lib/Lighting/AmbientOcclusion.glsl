@@ -17,8 +17,8 @@ float SpiralAO(in vec2 coord, in vec3 viewPos, in vec3 normal, float dither) {
     vec2 radius = vec2(0.0);
     vec2 rayStep = vec2(0.6 / aspectRatio, 0.6) / max((far - near) * -viewPos.z / far + near, 5.0) * gbufferProjection[1][1];
 
-	const float goldenAngle = TAU / (PHI1 + 1.0);
-	const mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
+	float goldenAngle = TAU / (PHI1 + 1.0);
+	mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
 
 	vec2 rot = sincos(dither * TAU) * rSteps;
     float total = 0.0;
@@ -55,8 +55,8 @@ float SpiralAO(in vec2 coord, in vec3 viewPos, in vec3 normal, float dither) {
 		vec2 radius = vec2(0.0);
 		vec2 rayStep = vec2(0.6 / aspectRatio, 0.6) / max((far - near) * -viewPos.z / far + near, 5.0) * gbufferProjection[1][1];
 
-		const float goldenAngle = TAU / (PHI1 + 1.0);
-		const mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
+		float goldenAngle = TAU / (PHI1 + 1.0);
+		mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
 
 		vec2 rot = sincos(dither * TAU) * rSteps;
 		float total = 0.0;

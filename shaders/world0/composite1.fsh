@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 
 #define IS_OVERWORLD
@@ -137,21 +137,21 @@ void main() {
 		#endif
 
 		#ifdef LAND_ATMOSPHERIC_SCATTERING
-			const float airNumberDensity       = 2.5035422e25; // m^3
-			const float ozoneConcentrationPeak = 4e-6; // unitless
-			const float ozoneNumberDensity     = airNumberDensity * exp(-35e3 / 8e3) * (134.628 / 48.0) * ozoneConcentrationPeak; // m^3 | airNumberDensity ASL * approximate relative density at altitude of peak ozone concentration * peak ozone concentration
-			const vec3  ozoneCrossSection      = vec3(4.51103766177301E-21, 3.2854797958699E-21, 1.96774621921165E-22) * 0.0001; // mul by 0.0001 to convert from cm^2 to m^2 | single-wavelength values.
+			float airNumberDensity       = 2.5035422e25; // m^3
+			float ozoneConcentrationPeak = 4e-6; // unitless
+			float ozoneNumberDensity     = airNumberDensity * exp(-35e3 / 8e3) * (134.628 / 48.0) * ozoneConcentrationPeak; // m^3 | airNumberDensity ASL * approximate relative density at altitude of peak ozone concentration * peak ozone concentration
+			vec3  ozoneCrossSection      = vec3(4.51103766177301E-21, 3.2854797958699E-21, 1.96774621921165E-22) * 0.0001; // mul by 0.0001 to convert from cm^2 to m^2 | single-wavelength values.
 
-			const vec3  rayleighColor = vec3(6.433377384678407e+24, 1.0873673940138444e+25, 2.4861429602679963e+25);
-			const float rayleighK     = 9.993284137187039e-31; // Set for an earth-like atmosphere.
+			vec3  rayleighColor = vec3(6.433377384678407e+24, 1.0873673940138444e+25, 2.4861429602679963e+25);
+			float rayleighK     = 9.993284137187039e-31; // Set for an earth-like atmosphere.
 
 			// m^3 coefficients
-			const vec3 atmosphere_coefficientRayleigh = rayleighK * rayleighColor;
-			const vec3 atmosphere_coefficientOzone    = ozoneCrossSection * ozoneNumberDensity;
-			const vec3 atmosphere_coefficientMie      = vec3(4e-6); // Should usually be >= 2e-6, depends heavily on conditions. Current value is just one that looks good.
+			vec3 atmosphere_coefficientRayleigh = rayleighK * rayleighColor;
+			vec3 atmosphere_coefficientOzone    = ozoneCrossSection * ozoneNumberDensity;
+			vec3 atmosphere_coefficientMie      = vec3(4e-6); // Should usually be >= 2e-6, depends heavily on conditions. Current value is just one that looks good.
 
-			const vec3 baseAttenuationCoefficient = atmosphere_coefficientRayleigh + atmosphere_coefficientMie + atmosphere_coefficientOzone;
-			const mat2x3 atmosphere_coefficientsScattering = mat2x3(atmosphere_coefficientRayleigh, atmosphere_coefficientMie * 0.9);
+			vec3 baseAttenuationCoefficient = atmosphere_coefficientRayleigh + atmosphere_coefficientMie + atmosphere_coefficientOzone;
+			mat2x3 atmosphere_coefficientsScattering = mat2x3(atmosphere_coefficientRayleigh, atmosphere_coefficientMie * 0.9);
 
 			float dist = fogDist * eyeSkylightFix * 20.0;
 

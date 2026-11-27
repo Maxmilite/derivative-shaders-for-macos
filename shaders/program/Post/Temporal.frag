@@ -95,7 +95,7 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
     }
 
 	//approximation from SMAA presentation from siggraph 2016
-	vec4 textureCatmullRomFast(in sampler2D tex, in vec2 coord, in const float sharpness) {
+	vec4 textureCatmullRomFast(in sampler2D tex, in vec2 coord, const float sharpness) {
 		//vec2 screenSize = textureSize(sampler, 0);
 		//vec2 pixelSize = 1.0 / screenSize;
 

@@ -31,6 +31,7 @@ flat out uint materialIDs;
 #endif
 
 void main() {
+	mat3 tbn = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
 	tint = gl_Color;
 	texcoord = mat2(gl_TextureMatrix[0]) * gl_MultiTexCoord0.xy + gl_TextureMatrix[0][3].xy;
 
@@ -49,9 +50,9 @@ void main() {
 
 	minecraftPos = mat3(gbufferModelViewInverse) * viewPos.xyz + gbufferModelViewInverse[3].xyz + cameraPosition;
 
-    tbnMatrix[2] = normalize(gl_NormalMatrix * gl_Normal);
-    tbnMatrix[0] = normalize(gl_NormalMatrix * at_tangent.xyz);
-    tbnMatrix[1] = cross(tbnMatrix[0], tbnMatrix[2]) * sign(at_tangent.w);
+    tbn[2] = normalize(gl_NormalMatrix * gl_Normal);
+    tbn[0] = normalize(gl_NormalMatrix * at_tangent.xyz);
+    tbn[1] = cross(tbn[0], tbn[2]) * sign(at_tangent.w);
 
 	#ifdef TAA_ENABLED
 		gl_Position.xy += taaOffset * gl_Position.w;
@@ -60,4 +61,5 @@ void main() {
 	lightmap = clamp(gl_MultiTexCoord1.xy * (1.0 / 240.0), 0.0, 1.0);
 
 	materialIDs = max(uint(mc_Entity.x - 1e4), 16u);
+	tbnMatrix = tbn;
 }

@@ -133,7 +133,7 @@ float GetLuminance(in vec3 color) {
 	return dot(color, vec3(0.2722, 0.6741, 0.0537));
 }
 
-vec3 ColorSaturation(in vec3 color, in const float sat) { return mix(vec3(GetLuminance(color)), color, sat); }
+vec3 ColorSaturation(in vec3 color, const float sat) { return mix(vec3(GetLuminance(color)), color, sat); }
 
 vec3 Rand(in vec2 coord) {
     return fract(sin(dot(coord, vec2(12.9898, 78.233))) * vec3(43758.5453, 28001.8384, 50849.4141));
@@ -170,14 +170,14 @@ vec3 Blackbody(float t) {
     //const float k = 1.38064852e-5;
     //const float c = 299792458.0e9;
 
-	const float h = 6.63e-16; // Planck constant
-	const float k = 1.38e-5;  // Boltzmann constant
-	const float c = 3.0e17;   // Speed of light
+	float h = 6.63e-16; // Planck constant
+	float k = 1.38e-5;  // Boltzmann constant
+	float c = 3.0e17;   // Speed of light
 
-    const float o0 = 2e-3 * h * (c * c);
-    const float o1 = h * c / k * 1.442695;
+    float o0 = 2e-3 * h * (c * c);
+    float o1 = h * c / k * 1.442695;
 
-	const vec3 l = vec3(630.0, 530.0, 465.0);
+	vec3 l = vec3(630.0, 530.0, 465.0);
 
     vec3 rgb = o0 / (pow5(l) * (expf(o1 / (l * t)) - 1.0));
 	return rgb / minOf(rgb);
@@ -185,11 +185,11 @@ vec3 Blackbody(float t) {
 }
 
 vec3 Blackbody(float t) {
-    const float h = 6.6e-34; 	// Planck constant
-    const float k = 1.4e-23; 	// Boltzmann constant
-    const float c = 3e8;		// Speed of light
+    float h = 6.6e-34; 	// Planck constant
+    float k = 1.4e-23; 	// Boltzmann constant
+    float c = 3e8;		// Speed of light
 
-    const vec3 w = vec3(610.0, 549.0, 468.0) * 1e-9; // sRGB approximate wavelength of primaries
+    vec3 w = vec3(610.0, 549.0, 468.0) * 1e-9; // sRGB approximate wavelength of primaries
 
     // This would be more accurate if we integrate over a range of wavelengths
     // rather than a single wavelength for r, g, b

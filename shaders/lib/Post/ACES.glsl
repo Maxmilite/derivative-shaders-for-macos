@@ -22,7 +22,7 @@ float rgbToHue(in vec3 rgb) {
 // Converts RGB to a luminance proxy, here called YC
 // YC is ~ Y + K * Chroma
 float rgbToYc(in vec3 rgb) {
-	const float yc_radius_weight = 1.75;
+	float yc_radius_weight = 1.75;
 
 	float chroma = sqrt(rgb.b * (rgb.b - rgb.g) + rgb.g * (rgb.g - rgb.r) + rgb.r * (rgb.r - rgb.b));
 
@@ -125,7 +125,7 @@ const float rrtGammaCurve = 1.0;	// Default: 1.0
 const float odtGammaCurve = 1.0;    // Default: 1.0
 
 // "Glow module" functions
-float GlowFwd(in float yc_in, in float glow_gain_in, in const float glow_mid) {
+float GlowFwd(in float yc_in, in float glow_gain_in, const float glow_mid) {
 	float glow_gain_out;
 
 	if (yc_in <= 2.0 / 3.0 * glow_mid)
@@ -146,7 +146,7 @@ float SigmoidShaper(in float x) {
 	return 0.5 * y;
 }
 
-float CubicBasisShaperFit(in float x, in const float width) {
+float CubicBasisShaperFit(in float x, const float width) {
 	float radius = 0.5 * width;
 	return abs(x) < radius
 		? sqr(curve(1.0 - abs(x) / radius))
@@ -255,7 +255,7 @@ vec4 splineOperator(in vec4 aces) {
 }
 
 vec3 academyCustom(in vec3 ACES2065) {
-    const float white = PI * 4.0;
+    float white = PI * 4.0;
     //const splineParam curve = splineParam(0.0313, 0.00006, 0.983729, 0.5129510, 0.168081);
 
     vec3 rgbPre         = RRTSweeteners(ACES2065);

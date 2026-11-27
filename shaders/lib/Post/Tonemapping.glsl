@@ -32,7 +32,7 @@ vec3 SEUSTonemap(in vec3 color)
 
 	color *= coneOverlap;
 
-	const float p = 1.5;
+	float p = 1.5;
 	color = pow(color, vec3(p));
 	color = color / (1.0 + color);
 	color = pow(color, vec3((1.0 / GAMMA) / p));
@@ -41,7 +41,7 @@ vec3 SEUSTonemap(in vec3 color)
 	//color = saturate(color);
 
 	{
-		const float a = 0.3;
+		float a = 0.3;
 		float l = curve(a);
 
 		vec3 c = color * oneMinus(a) + a;
@@ -66,18 +66,18 @@ vec3 SEUSTonemap(in vec3 color)
 // Tonemapping by John Hable
 vec3 HableTonemap(in vec3 x)
 {
-	const float p = 3.0;
+	float p = 3.0;
 	
 	x = x * coneOverlap;
 
 	x *= 1.3;
 
-	const float A = 0.15;
-	const float B = 0.50;
-	const float C = 0.10;
-	const float D = 0.20;
-	const float E = 0.00;
-	const float F = 0.30;
+	float A = 0.15;
+	float B = 0.50;
+	float C = 0.10;
+	float D = 0.20;
+	float E = 0.00;
+	float F = 0.30;
 
 	x = pow(x, vec3(p));
 
@@ -91,12 +91,12 @@ vec3 HableTonemap(in vec3 x)
 /////////////////////////////////////////////////////////////////////////////////
 
 vec3 UchimuraTonemap(in vec3 color) {
-    const float maxDisplayBrightness = 1.2;  // max display brightness Default:1.2
-    const float contrast             = 0.75;  // contrast Default:0.625
-    const float linearStart          = 0.15;  // linear section start Default:0.1
-    const float linearLength         = 0.02;  // linear section length Default:0.0
-    const float black                = 1.4;  // black Default:1.33
-    const float pedestal             = 0.0; // pedestal
+    float maxDisplayBrightness = 1.2;  // max display brightness Default:1.2
+    float contrast             = 0.75;  // contrast Default:0.625
+    float linearStart          = 0.15;  // linear section start Default:0.1
+    float linearLength         = 0.02;  // linear section length Default:0.0
+    float black                = 1.4;  // black Default:1.33
+    float pedestal             = 0.0; // pedestal
 
     float l0 = ((maxDisplayBrightness - linearStart) * linearLength) / contrast;
     float L0 = linearStart - linearStart / contrast;
@@ -162,10 +162,10 @@ vec3 LottesTonemap(in vec3 color)
 	vec3 ratio = color / peak;
 
 	//Tonemap here
-	const float contrast = 1.0; // Default: 1.1
-	const float shoulder = 1.0;
-	const float b = 1.0;	//Clipping point
-	const float c = 3.0;	//Speed of compression. Default: 5.0
+	float contrast = 1.0; // Default: 1.1
+	float shoulder = 1.0;
+	float b = 1.0;	//Clipping point
+	float c = 3.0;	//Speed of compression. Default: 5.0
 
 	peak = pow(peak, 1.6);
 
@@ -198,7 +198,7 @@ vec3 ACESTonemap(in vec3 color)
 	vec3 crosstalk = vec3(0.05, 0.2, 0.05) * 2.9;
 
 	float avgColor = GetLuminance(color.rgb);
-	const float p = 1.0;
+	float p = 1.0;
 	color = pow(color, vec3(p));
 	color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
 	color = pow(color, vec3(1.0 / p));

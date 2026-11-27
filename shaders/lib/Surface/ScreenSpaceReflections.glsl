@@ -8,8 +8,8 @@
 #define RAYTRACE_REFINEMENT_STEPS 6 // [2 3 4 5 6 7 8 9 10 12 14 16 18 20 22 24 26 28 30 32]
 
 bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
-    const float maxLength = 1.0 / steps;
-    const float minLength = length(screenPixelSize);
+    float maxLength = 1.0 / steps;
+    float minLength = length(screenPixelSize);
 
     vec3 position = ViewToScreenSpace(viewDir * abs(viewPos.z) + viewPos);
     vec3 screenDir = normalize(position - rayPos);
@@ -86,8 +86,8 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
 
 #if defined DISTANT_HORIZONS
     bool ScreenSpaceRayTraceDH(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
-        const float maxLength = 1.0 / steps;
-        const float minLength = length(screenPixelSize);
+        float maxLength = 1.0 / steps;
+        float minLength = length(screenPixelSize);
 
         vec3 position = ViewToScreenSpaceDH(viewDir * abs(viewPos.z) + viewPos);
         vec3 screenDir = normalize(position - rayPos);

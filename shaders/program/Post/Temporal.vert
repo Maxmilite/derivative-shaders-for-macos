@@ -11,7 +11,7 @@ flat out float exposure;
 //----// FUNCTIONS //-----------------------------------------------------------------------------//
 
 float CalculateAverageExposure() {
-    const float tileSize = exp2(float(AUTO_EXPOSURE_LOD));
+    float tileSize = exp2(float(AUTO_EXPOSURE_LOD));
 
 	ivec2 tileSteps = ivec2(screenSize * rcp(tileSize));
 
@@ -43,22 +43,22 @@ void main() {
 		exposure = CalculateAverageExposure();
 
         #if defined IS_END
-            const float K = 12.0;
+            float K = 12.0;
         #else
-            const float K = 19.0;
+            float K = 19.0;
         #endif
 
-        const float calibration = exp2(AUTO_EXPOSURE_BIAS) * K * 1e-2;
+        float calibration = exp2(AUTO_EXPOSURE_BIAS) * K * 1e-2;
 
-        const float a = K * 1e-2 * 18.0;
-        const float b = a - K * 1e-2 * 0.04;
+        float a = K * 1e-2 * 18.0;
+        float b = a - K * 1e-2 * 0.04;
 
         float targetExposure = calibration / (a - b * expf(-exposure * rcp(b)));
 
-        float prevExposure = clamp16F(texelFetch(colortex5, ivec2(0), 0).a);
-
-        float speed = targetExposure < prevExposure ? 1.5 : 1.0;
-        exposure = mix(targetExposure, prevExposure, expf(-speed * frameTime * EXPOSURE_SPEED));
+        // macOS 移植: 原实现回读 colortex5 上一帧曝光做平滑。Apple 的 GL-on-Metal 在顶点
+        // 着色器里读该 render target 恒返回 0，导致每帧只剩约 4~6% 的目标值（曝光塌到 0.02，
+        // 整屏近似全黑）。macOS 上直接用目标曝光，牺牲自动曝光的平滑过渡。
+        exposure = targetExposure;
 	#else
 		exposure = rcp(MANUAL_EXPOSURE_VALUE) * 0.8;
 	#endif

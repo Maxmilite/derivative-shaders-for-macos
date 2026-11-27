@@ -1,3 +1,3 @@
-#version 450 compatibility
+#version 410 compatibility
 
 #include "/program/Shadow/Shadow.frag"

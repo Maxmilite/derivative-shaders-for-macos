@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 // /*
 // const bool colortex4MipmapEnabled = true;
@@ -28,7 +28,7 @@ vec3 ComputeFakeSkyReflection(in vec3 reflectWorldDir) {
 	#ifdef DARK_END
 		bool darkEnd = bossBattle == 2 || bossBattle == 3;
 	#else
-		const bool darkEnd = false;
+		bool darkEnd = false;
 	#endif
 
 	vec3 sunDisc = RenderSun(reflectWorldDir, worldSunVector);

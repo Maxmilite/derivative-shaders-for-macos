@@ -5,37 +5,37 @@
 //--// Internal Settings //---------------------------------------------------//
 
 /*
-	const int 	colortex0Format 			= RGBA16F;
-	const int 	colortex1Format 			= RGBA16F;
-	const int 	colortex2Format 			= RGBA16F;
-	const int 	colortex3Format 			= RGBA16;
-	const int 	colortex4Format 			= R11F_G11F_B10F;
-	const int 	colortex5Format 			= RGBA16F;
-	const int 	colortex6Format 			= RGB8;
-	const int 	colortex7Format 			= RGB8;
+	int 	colortex0Format 			= RGBA16F;
+	int 	colortex1Format 			= RGBA16F;
+	int 	colortex2Format 			= RGBA16F;
+	int 	colortex3Format 			= RGBA16;
+	int 	colortex4Format 			= R11F_G11F_B10F;
+	int 	colortex5Format 			= RGBA16F;
+	int 	colortex6Format 			= RGB8;
+	int 	colortex7Format 			= RGB8;
 
-	const bool	colortex0Clear				= false;
-	const bool	colortex1Clear				= false;
-	const bool	colortex2Clear				= false;
-	const bool	colortex4Clear				= false;
-	const bool  colortex5Clear				= false;
-	const bool 	colortex7Clear				= true;
+	bool	colortex0Clear				= false;
+	bool	colortex1Clear				= false;
+	bool	colortex2Clear				= false;
+	bool	colortex4Clear				= false;
+	bool  colortex5Clear				= false;
+	bool 	colortex7Clear				= true;
 
 
-	const float shadowIntervalSize 			= 2.0;
-	const float ambientOcclusionLevel 		= 0.05f;
-	const float	sunPathRotation				= -35.0; // [-90.0 -89.0 -88.0 -87.0 -86.0 -85.0 -84.0 -83.0 -82.0 -81.0 -80.0 -79.0 -78.0 -77.0 -76.0 -75.0 -74.0 -73.0 -72.0 -71.0 -70.0 -69.0 -68.0 -67.0 -66.0 -65.0 -64.0 -63.0 -62.0 -61.0 -60.0 -59.0 -58.0 -57.0 -56.0 -55.0 -54.0 -53.0 -52.0 -51.0 -50.0 -49.0 -48.0 -47.0 -46.0 -45.0 -44.0 -43.0 -42.0 -41.0 -40.0 -39.0 -38.0 -37.0 -36.0 -35.0 -34.0 -33.0 -32.0 -31.0 -30.0 -29.0 -28.0 -27.0 -26.0 -25.0 -24.0 -23.0 -22.0 -21.0 -20.0 -19.0 -18.0 -17.0 -16.0 -15.0 -14.0 -13.0 -12.0 -11.0 -10.0 -9.0 -8.0 -7.0 -6.0 -5.0 -4.0 -3.0 -2.0 -1.0 0.0 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0 23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 31.0 32.0 33.0 34.0 35.0 36.0 37.0 38.0 39.0 40.0 41.0 42.0 43.0 44.0 45.0 46.0 47.0 48.0 49.0 50.0 51.0 52.0 53.0 54.0 55.0 56.0 57.0 58.0 59.0 60.0 61.0 62.0 63.0 64.0 65.0 66.0 67.0 68.0 69.0 70.0 71.0 72.0 73.0 74.0 75.0 76.0 77.0 78.0 79.0 80.0 81.0 82.0 83.0 84.0 85.0 86.0 87.0 88.0 89.0 90.0]
-	const float eyeBrightnessHalflife 		= 10.0;
+	float shadowIntervalSize 			= 2.0;
+	float ambientOcclusionLevel 		= 0.05f;
+	float	sunPathRotation				= -35.0; // [-90.0 -89.0 -88.0 -87.0 -86.0 -85.0 -84.0 -83.0 -82.0 -81.0 -80.0 -79.0 -78.0 -77.0 -76.0 -75.0 -74.0 -73.0 -72.0 -71.0 -70.0 -69.0 -68.0 -67.0 -66.0 -65.0 -64.0 -63.0 -62.0 -61.0 -60.0 -59.0 -58.0 -57.0 -56.0 -55.0 -54.0 -53.0 -52.0 -51.0 -50.0 -49.0 -48.0 -47.0 -46.0 -45.0 -44.0 -43.0 -42.0 -41.0 -40.0 -39.0 -38.0 -37.0 -36.0 -35.0 -34.0 -33.0 -32.0 -31.0 -30.0 -29.0 -28.0 -27.0 -26.0 -25.0 -24.0 -23.0 -22.0 -21.0 -20.0 -19.0 -18.0 -17.0 -16.0 -15.0 -14.0 -13.0 -12.0 -11.0 -10.0 -9.0 -8.0 -7.0 -6.0 -5.0 -4.0 -3.0 -2.0 -1.0 0.0 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0 21.0 22.0 23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 31.0 32.0 33.0 34.0 35.0 36.0 37.0 38.0 39.0 40.0 41.0 42.0 43.0 44.0 45.0 46.0 47.0 48.0 49.0 50.0 51.0 52.0 53.0 54.0 55.0 56.0 57.0 58.0 59.0 60.0 61.0 62.0 63.0 64.0 65.0 66.0 67.0 68.0 69.0 70.0 71.0 72.0 73.0 74.0 75.0 76.0 77.0 78.0 79.0 80.0 81.0 82.0 83.0 84.0 85.0 86.0 87.0 88.0 89.0 90.0]
+	float eyeBrightnessHalflife 		= 10.0;
 
-	const float wetnessHalflife				= 180.0;
-	const float drynessHalflife				= 60.0;
+	float wetnessHalflife				= 180.0;
+	float drynessHalflife				= 60.0;
 
-	const bool 	shadowHardwareFiltering1 	= true;
+	bool 	shadowHardwareFiltering1 	= true;
 */
 
 #ifdef PARALLAX
 /*
-	const int 	colortex7Format 			= RGBA8;
+	int 	colortex7Format 			= RGBA8;
 */
 #endif
 
@@ -166,7 +166,7 @@ const mat3 xyzToRgb = mat3(
 
 #ifdef PURKINJE_SHIFT
 	vec3 PurkinjeShift(in vec3 color) {
-		const vec3 rodResponse = vec3(7.15e-5, 4.81e-1, 3.28e-1);
+		vec3 rodResponse = vec3(7.15e-5, 4.81e-1, 3.28e-1);
 		vec3 xyz = color * rgbToXyz;
 
 		vec3 scotopicLuminance = max0(xyz * (1.33 * (1.0 + (xyz.y + xyz.z) / xyz.x) - 1.68));
@@ -178,7 +178,7 @@ const mat3 xyzToRgb = mat3(
 
 #if defined COLOR_GRADING && WHITE_BALANCE != 6500
 	mat3 ChromaticAdaptationMatrix(vec3 srcXyz, vec3 dstXyz) {
-		const mat3 bradfordConeResponse = mat3(
+		mat3 bradfordConeResponse = mat3(
 			0.89510, -0.75020,  0.03890,
 			0.26640,  1.71350, -0.06850,
 			-0.16140,  0.03670,  1.02960
@@ -207,7 +207,7 @@ const mat3 xyzToRgb = mat3(
 #endif
 
 vec3 Contrast(in vec3 color) {
-	const float logMidpoint = log2(0.16);
+	float logMidpoint = log2(0.16);
 	color = log2(color + 1e-6) - logMidpoint;
 	return max0(exp2(color * CONTRAST + logMidpoint) - 1e-6);
 }
@@ -252,7 +252,7 @@ void main() {
 	#endif
 
 	#ifdef DEBUG_COUNTER
-		const float scale = 5.0, size = 1.0 / scale;
+		float scale = 5.0, size = 1.0 / scale;
 
 		vec2 tCoord = gl_FragCoord.xy * size;
 

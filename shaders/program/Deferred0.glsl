@@ -317,3 +317,21 @@ void main() {
 		colortex5Out = RenderSkybox(worldDir, GetGlobalCloudProperties());
 	}
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 #define IS_OVERWORLD
 
@@ -18,7 +18,7 @@ flat in vec4 skySHB;
 
 //----------------------------------------------------------------------------//
 
-uniform sampler2DShadow shadowtex1;
+uniform sampler2D shadowtex1; // macOS 移植: 原为 sampler2DShadow（硬件 PCF 在此驱动恒返回 0）
 uniform sampler2D shadowtex0;
 uniform sampler2D shadowcolor0;
 uniform sampler2D shadowcolor1;

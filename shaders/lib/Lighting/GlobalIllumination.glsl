@@ -25,7 +25,7 @@ vec2 DistortShadowProjPos(in vec2 shadowClipPos) {
 vec3 CalculateRSM(in vec3 viewPos, in vec3 worldNormal, in float dither) {
 	vec3 total = vec3(0.0);
 
-	const float realShadowMapRes = shadowMapResolution * MC_SHADOW_QUALITY;
+	float realShadowMapRes = shadowMapResolution * MC_SHADOW_QUALITY;
 	vec3 worldPos = transMAD(gbufferModelViewInverse, viewPos);
 	vec3 shadowPos = WorldToShadowProjPos(worldPos);
 
@@ -33,15 +33,15 @@ vec3 CalculateRSM(in vec3 viewPos, in vec3 worldNormal, in float dither) {
 	shadowNormal.z = -shadowNormal.z;
 
 	// float scale = GI_RADIUS * 0.1 * shadowProjection[0][0];
-	const float scale = GI_RADIUS * rcp(realShadowMapRes);
-	const float rRadius = 1.0 / GI_RADIUS;
-	const float sqRadius = GI_RADIUS * GI_RADIUS;
-	const float radiusAdd = sqrt(sqRadius / GI_SAMPLES);
-	const float rSteps = 1.0 / GI_SAMPLES;
+	float scale = GI_RADIUS * rcp(realShadowMapRes);
+	float rRadius = 1.0 / GI_RADIUS;
+	float sqRadius = GI_RADIUS * GI_RADIUS;
+	float radiusAdd = sqrt(sqRadius / GI_SAMPLES);
+	float rSteps = 1.0 / GI_SAMPLES;
 
 	float skyLightmap = texelFetch(colortex7, ivec2(gl_FragCoord.xy * 2), 0).g;
-	const float goldenAngle = TAU / (PHI1 + 1.0);
-	const mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
+	float goldenAngle = TAU / (PHI1 + 1.0);
+	mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
 
 	vec2 rot = sincos(dither * 64.0/*  * goldenAngle */) * scale;
 	dither *= rSteps;
@@ -53,9 +53,9 @@ vec3 CalculateRSM(in vec3 viewPos, in vec3 worldNormal, in float dither) {
 		ivec2 sampleTexel 			= ivec2(DistortShadowProjPos(coord) * realShadowMapRes);
 
 		#if defined DISTANT_HORIZONS && defined DH_SHADOW
-			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0).x * 40.0 - 20.0;
+			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0) * 40.0 - 20.0;
 		#else
-			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0).x * 10.0 - 5.0;
+			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0) * 10.0 - 5.0;
 		#endif
 
 		vec3 sampleVector 			= vec3(coord, sampleDepth) - shadowPos;

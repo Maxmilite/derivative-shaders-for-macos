@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 uniform vec2 taaOffset;
 

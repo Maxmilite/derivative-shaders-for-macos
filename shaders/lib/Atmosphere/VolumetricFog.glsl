@@ -251,7 +251,7 @@ vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither)
 
 		vec3 shadow = vec3(1.0);
     	if (saturate(shadowProjPos) == shadowProjPos) {
-			shadow = step(shadowPosition.z, vec3(texelFetch(shadowtex1, shadowTexel, 0).x));
+			shadow = step(shadowPosition.z, vec3(texelFetch(shadowtex1, shadowTexel, 0)));
 
 		#ifdef RAY_STAINED_GLASS_TINT
 			float translucentShadow = step(shadowPosition.z, texelFetch(shadowtex0, shadowTexel, 0).x);
@@ -341,7 +341,7 @@ vec3 UnderwaterVolumetricLight(in vec3 worldPos, in vec3 worldDir, in float dith
 	vec3 shadowStep = shadowEnd - shadowStart,
 		 shadowPosition = shadowStep * dither + shadowStart;
 
-	const vec3 coeff = waterAbsorption + 0.02;
+	vec3 coeff = waterAbsorption + 0.02;
 	vec3 stepTransmittance = expf(-coeff * stepLength);
 	vec3 transmittance = vec3(1.0);
 
@@ -359,7 +359,7 @@ vec3 UnderwaterVolumetricLight(in vec3 worldPos, in vec3 worldDir, in float dith
         vec3 sampleShadow = vec3(1.0);
 
 		if (translucentShadow < 1.0) {
-			sampleShadow = step(shadowPosition.z, texelFetch(shadowtex1, shadowTexel, 0).xxx);
+			sampleShadow = step(shadowPosition.z, vec3(texelFetch(shadowtex1, shadowTexel, 0)));
 
             if (sampleShadow.x != translucentShadow) {
 				float waterDepth = abs(texelFetch(shadowcolor1, shadowTexel, 0).w * 512.0 - 128.0 - shadowPosition.y - eyeAltitude);

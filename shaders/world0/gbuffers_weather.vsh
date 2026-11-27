@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 out float tint;
 out vec2 texcoord;
@@ -18,7 +18,7 @@ void main() {
 
     float windPos = dot(worldPos.xyz + cameraPosition, vec3(2.0));
     float wind = fma(sin(windPos + frameTimeCounter * 0.1), 0.25, 0.25);
-	const float windAngle = radians(180.0) / 60.0;
+	float windAngle = radians(180.0) / 60.0;
 
     worldPos.xz -= worldPos.y * wind * vec2(cos(windAngle), sin(windAngle));
     gl_Position = gl_ProjectionMatrix * gbufferModelView * worldPos;

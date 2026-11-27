@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 
 flat out vec3 directIlluminance;

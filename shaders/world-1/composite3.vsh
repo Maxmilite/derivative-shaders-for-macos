@@ -1,4 +1,4 @@
-#version 450 compatibility
+#version 410 compatibility
 
 #define IS_NETHER
 
