@@ -20,6 +20,7 @@ flat in float exposure;
 //----// FUNCTIONS //-----------------------------------------------------------------------------//
 
 #include "/lib/Head/Functions.inc"
+#include "/lib/Post/DebugView.glsl"
 
 vec3 GetClosestFragment(in ivec2 texel, in float depth) {
     vec3 closestFragment = vec3(texel, depth);
@@ -180,6 +181,10 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	#if DEBUG_IN_TEMPORAL
+		temporalData = vec4(DebugViewSample(ivec2(gl_FragCoord.xy)), 1.0); // sink = c5
+		return;
+	#endif
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 	vec2 screenCoord = gl_FragCoord.xy * screenPixelSize;
 
