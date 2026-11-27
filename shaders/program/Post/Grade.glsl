@@ -6,21 +6,21 @@
 //--// Internal Settings //---------------------------------------------------//
 
 /*
-	int 	colortex0Format 			= RGBA16F;
-	int 	colortex1Format 			= RGBA16F;
-	int 	colortex2Format 			= RGBA16F;
-	int 	colortex3Format 			= RGBA16;
-	int 	colortex4Format 			= R11F_G11F_B10F;
-	int 	colortex5Format 			= RGBA16F;
-	int 	colortex6Format 			= RGB8;
-	int 	colortex7Format 			= RGB8;
+	const int 	colortex0Format 			= RGBA16F;
+	const int 	colortex1Format 			= RGBA16F;
+	const int 	colortex2Format 			= RGBA16F;
+	const int 	colortex3Format 			= RGBA16;
+	const int 	colortex4Format 			= R11F_G11F_B10F;
+	const int 	colortex5Format 			= RGBA16F;
+	const int 	colortex6Format 			= RGB8;
+	const int 	colortex7Format 			= RGB8;
 
-	bool	colortex0Clear				= false;
-	bool	colortex1Clear				= false;
-	bool	colortex2Clear				= false;
-	bool	colortex4Clear				= false;
-	bool  colortex5Clear				= false;
-	bool 	colortex7Clear				= true;
+	const bool	colortex0Clear				= false;
+	const bool	colortex1Clear				= false;
+	const bool	colortex2Clear				= false;
+	const bool	colortex4Clear				= false;
+	const bool  colortex5Clear				= false;
+	const bool 	colortex7Clear				= true;
 
 
 	float shadowIntervalSize 			= 2.0;
@@ -36,7 +36,7 @@
 
 #ifdef PARALLAX
 /*
-	int 	colortex7Format 			= RGBA8;
+	const int 	colortex7Format 			= RGBA8;
 */
 #endif
 
