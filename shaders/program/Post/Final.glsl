@@ -103,7 +103,11 @@ void main() {
 	#endif
 
 	#if DEBUG_VIEW > 0
-		#if DEBUG_IN_COMPOSITE
+		#if DEBUG_VIEW == 24
+			finalData = vec3(texelFetch(colortex5, texel, 0).r * 0.001); // 白=1000 存活(16F+)，黑=被钳到 1.0(8bit)
+		#elif DEBUG_VIEW == 25
+			finalData = vec3(texelFetch(colortex4, texel, 0).r * 0.001);
+		#elif DEBUG_IN_COMPOSITE
 			finalData = texelFetch(colortex4, texel, 0).rgb; // composite 写进 c4
 		#elif DEBUG_IN_GRADE
 			finalData = texelFetch(colortex3, texel, 0).rgb; // Grade 写进 c3

@@ -40,13 +40,13 @@
 #define DEBUG_VIEW DEBUG_PROBE
 
 // 必须在 composite 里抢先采样的视图（见文件头说明）
-#define DEBUG_IN_COMPOSITE (DEBUG_VIEW == 2 || DEBUG_VIEW == 6 || DEBUG_VIEW == 17 || DEBUG_VIEW == 19)
 
 // c4 在 composite 里是"读+写同一缓冲"（反馈回路 → 驱动返回 0），
 // 所以读 c4 的视图改在 composite3(Temporal) 采样：它读 c4 但不写 c4，
 // 结果写进 c5，final 直接读 c5（调试时关掉 flip.composite1.colortex5）。
-#define DEBUG_IN_TEMPORAL (DEBUG_VIEW == 11 || DEBUG_VIEW == 21 || DEBUG_VIEW == 22)
+#define DEBUG_IN_TEMPORAL (DEBUG_VIEW == 11 || DEBUG_VIEW == 21 || DEBUG_VIEW == 22 || DEBUG_VIEW == 24)
 #define DEBUG_IN_GRADE (DEBUG_VIEW == 23)
+#define DEBUG_IN_COMPOSITE (DEBUG_VIEW == 2 || DEBUG_VIEW == 6 || DEBUG_VIEW == 17 || DEBUG_VIEW == 19 || DEBUG_VIEW == 25)
 
 #include "/lib/Head/Common.inc"
 

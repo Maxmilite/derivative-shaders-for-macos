@@ -182,7 +182,11 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
 	#if DEBUG_IN_TEMPORAL
+	#if DEBUG_VIEW == 24
+		temporalData = vec4(1000.0, 0.0, 0.0, 1.0); // format probe: 8bit->1.0, 16F->1000
+	#else
 		temporalData = vec4(DebugViewSample(ivec2(gl_FragCoord.xy)), 1.0); // sink = c5
+	#endif
 		return;
 	#endif
 	ivec2 texel = ivec2(gl_FragCoord.xy);

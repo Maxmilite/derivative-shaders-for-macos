@@ -39,6 +39,10 @@ void main() {
 	vec2 screenCoord = gl_FragCoord.xy * screenPixelSize;
 
 	#if DEBUG_IN_COMPOSITE
+	#if DEBUG_VIEW == 25
+		sceneData = vec3(1000.0); // format probe
+		return;
+	#endif
 		sceneData = DebugViewSample(texel); // sink = c4 (c1 会被 flip)
 		return;
 	#endif
