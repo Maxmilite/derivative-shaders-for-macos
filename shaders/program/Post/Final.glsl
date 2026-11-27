@@ -6,6 +6,9 @@ out vec3 finalData;
 
 #include "/lib/Head/Noise.inc"
 
+// 逐 pass 调试：DEBUG_VIEW > 0 时直接输出指定缓冲，跳过 CAS（见 lib/Post/DebugView.glsl）
+#include "/lib/Post/DebugView.glsl"
+
 #define INFO 0		// [0 1 2 3]
 #define Version 0	// [0 1 2 3]
 
@@ -96,6 +99,11 @@ void main() {
 
 	#ifdef DEBUG_DRAWBUFFERS
 		finalData = texelFetch(colortex4, texel, 0).rgb;
+		return;
+	#endif
+
+	#if DEBUG_VIEW > 0
+		finalData = DebugViewSample(texel);
 		return;
 	#endif
 

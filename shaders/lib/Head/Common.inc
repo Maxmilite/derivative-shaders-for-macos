@@ -1,3 +1,7 @@
+// macOS 移植: 加 include guard，允许本文件被多次包含
+#ifndef INCLUDE_COMMON
+#define INCLUDE_COMMON
+
 /*
 --------------------------------------------------------------------------------
 				   ___
@@ -295,3 +299,5 @@ vec4 textureBicubicLod(in sampler2D tex, in vec2 coord, in int lod) {
 
     return mix(mix(sample3, sample2, sx), mix(sample1, sample0, sx), sy);
 }
+
+#endif // INCLUDE_COMMON
