@@ -49,19 +49,58 @@ The pack ships as a plain directory; the `shaders/` folder must sit directly ins
 
 ## Performance
 
-Measured on an M5 at 2560×1440 with default settings:
+Measured on an M5, noon, clear weather, fixed camera. Frame cost is almost perfectly linear in
+pixel count, with a large fixed floor:
 
-| | |
+```
+frame_time ≈ 16 ms (geometry + shadow pass + per-pass overhead) + 8.35 ms per megapixel
+```
+
+| Internal resolution | Pixels | Frame time | fps |
+|---|---|---|---|
+| 2940×1588 (Retina window 1470×794) | 4.67 Mpx | 55 ms | 16 |
+| 1920×1080 (window 960×540) | 2.07 Mpx | 33 ms | 30 |
+| 1470×794 (window 735×397) | 1.17 Mpx | 25 ms | 40 |
+
+Vanilla Minecraft (no shader pack) is ~150 fps in the same window. Note that 60 fps is unreachable
+at Retina resolution regardless of shader tuning — the 16 ms fixed cost alone caps it.
+
+**This branch ships a performance-oriented default** (≈ 2× the original fps at equal resolution):
+
+| Change | Costs |
 |---|---|
-| Vanilla (no shaders) | ~150 fps |
-| This pack, default | ~10–25 fps, scene dependent |
+| `SSAO_ENABLED` off | contact shadows / corner darkening |
+| `BLOOM_ENABLED` + `BLOOMY_FOG` off | glow around bright highlights |
+| `shadowEntities` / `shadowBlockEntities` = false | mobs, items, chests cast no shadow (the player still does) |
+| `shadowDistance` 192 → 128 | shadows end 128 blocks out (but 16 texel/block instead of 10.7 — **sharper** near the camera) |
 
-The pack is fill-rate bound on Apple GPUs. If you need more frames, in order of impact:
+Restore full quality: uncomment the three `#define`s in `shaders/Settings.glsl` and set
+`shadowEntities = true` in `shaders/shaders.properties`.
 
-- `shadowMapResolution` 2048 → 1024
-- disable `VOLUMETRIC_LIGHT`, then `VOLUMETRIC_FOG`
-- lower the cloud quality / disable `VOLUMETRIC_CLOUDS`
-- disable `SSAO_ENABLED` or `TAA_ENABLED`
+Further levers, measured:
+
+| Lever | Saves | Costs |
+|---|---|---|
+| `shadowDistance` 128 → 96 | ~2 ms | no shadows past 96 blocks |
+| `PCF_SAMPLES` 16 → 4 | ~5 ms | noisier penumbra |
+| `VOLUMETRIC_LIGHT` / `VOLUMETRIC_FOG` off | ~4.6 ms | no light shafts, no fog scattering |
+| `TAA_ENABLED` off | ~2 ms | aliasing, shadow noise visible |
+| `shadowMapResolution` 2048 → 1024 | ~0.8 ms | not worth it |
+
+Per-pass breakdown at Retina resolution (`dev/glprof.sh`, 32 passes total):
+
+| Pass | ms | Share |
+|---|---|---|
+| final (presentation, not shading) | 12.6 | 19% |
+| deferred5 (main lighting, ~half is PCF) | 7.1 | 11% |
+| Shadow Terrain solid | 7.0 | 11% |
+| Terrain solid | 4.1 | 6% |
+| composite15 (grade/tonemap) | 3.4 | 5% |
+| Clear textures (Iris depth copy) | 3.1 | 5% |
+| deferred2 (SSAO) | 3.0 | 5% |
+
+The shadow pass is geometry-bound, not fill-bound: halving `shadowMapResolution` buys 8% of that
+pass, halving the shadow *distance* buys 35%.
 
 ## Screenshots
 
