@@ -72,7 +72,7 @@ at Retina resolution regardless of shader tuning — the 16 ms fixed cost alone 
 | `SSAO_ENABLED` off | contact shadows / corner darkening |
 | `BLOOM_ENABLED` + `BLOOMY_FOG` off | glow around bright highlights |
 | `shadowEntities` / `shadowBlockEntities` = false | mobs, items, chests cast no shadow (the player still does) |
-| `shadowDistance` 192 → 128 | shadows end 128 blocks out (but 16 texel/block instead of 10.7 — **sharper** near the camera) |
+| `shadowDistance` 192 → 96 | shadows end 96 blocks out (but 21 texel/block instead of 10.7 — **much sharper** near the camera) |
 
 Restore full quality: uncomment the three `#define`s in `shaders/Settings.glsl` and set
 `shadowEntities = true` in `shaders/shaders.properties`.
@@ -81,7 +81,6 @@ Further levers, measured:
 
 | Lever | Saves | Costs |
 |---|---|---|
-| `shadowDistance` 128 → 96 | ~2 ms | no shadows past 96 blocks |
 | `PCF_SAMPLES` 16 → 4 | ~5 ms | noisier penumbra |
 | `VOLUMETRIC_LIGHT` / `VOLUMETRIC_FOG` off | ~4.6 ms | no light shafts, no fog scattering |
 | `TAA_ENABLED` off | ~2 ms | aliasing, shadow noise visible |
