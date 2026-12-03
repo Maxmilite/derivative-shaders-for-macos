@@ -12,7 +12,7 @@ vec3 fastRefract(in vec3 dir, in vec3 normal, in float eta) {
 
 #ifdef RAYTRACED_REFRACTION
 
-#define RAYTRACE_SAMPLES 16 // [4 8 12 16 24 32 48 64 128 256 512]
+#define RAYTRACE_SAMPLES 12 // [4 8 12 16 24 32 48 64 128 256 512]
 
 bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
     float maxLength = 1.0 / steps;
@@ -86,7 +86,7 @@ vec2 CalculateRefractCoord(in TranslucentMask mask, in vec3 normal, in vec3 worl
 
 	if (mask.water) {
         worldPos += cameraPosition;
-		vec3 wavesNormal = GetWavesNormal(worldPos.xz - worldPos.y).xzy;
+		vec3 wavesNormal = GetWavesNormalFast(worldPos.xz - worldPos.y).xzy;
 		vec3 waterNormal = mat3(gbufferModelView) * wavesNormal;
 		vec3 wavesNormalView = normalize(waterNormal);
 
@@ -104,7 +104,7 @@ vec2 CalculateRefractCoord(in TranslucentMask mask, in vec3 normal, in vec3 worl
 	}
 
 	//float currentDepth = texture(depthtex0, screenCoord).x;
-	float refractDepth = texture(depthtex1, refractCoord).x;
+	float refractDepth = texture(depthtex1, saturate(refractCoord) * renderUVScale).x;
 	if (refractDepth < depthT) return screenCoord;
 
 	return saturate(refractCoord);
@@ -120,7 +120,7 @@ vec2 CalculateRefractCoord(in TranslucentMask mask, in vec3 normal, in vec3 worl
 
 		if (mask.water) {
 			worldPos += cameraPosition;
-			vec3 wavesNormal = GetWavesNormal(worldPos.xz - worldPos.y).xzy;
+			vec3 wavesNormal = GetWavesNormalFast(worldPos.xz - worldPos.y).xzy;
 			vec3 waterNormal = mat3(gbufferModelView) * wavesNormal;
 			vec3 wavesNormalView = normalize(waterNormal);
 
@@ -138,7 +138,7 @@ vec2 CalculateRefractCoord(in TranslucentMask mask, in vec3 normal, in vec3 worl
 		}
 
 		//float currentDepth = texture(depthtex0, screenCoord).x;
-		float refractDepth = texture(dhDepthTex1, refractCoord).x;
+		float refractDepth = texture(dhDepthTex1, saturate(refractCoord) * renderUVScale).x;
 		if (refractDepth < depthT) return screenCoord;
 
 		return saturate(refractCoord);

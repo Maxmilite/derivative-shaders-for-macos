@@ -9,7 +9,9 @@ layout(location = 1) out vec3 sceneData;
 uniform sampler2D shadowtex1; // macOS 移植: 原为 sampler2DShadow（硬件 PCF 在此驱动恒返回 0）
 uniform sampler2D shadowtex0;
 uniform sampler2D shadowcolor0;
-uniform sampler2D shadowcolor1;
+#ifdef GI_ENABLED
+	uniform sampler2D shadowcolor1;
+#endif
 
 in vec2 screenCoord;
 
@@ -17,6 +19,7 @@ in vec2 screenCoord;
 //const vec3 skyIlluminance = vec3(0.1);
 
 flat in vec3 blocklightColor;
+flat in vec3 viewLightVector;
 
 //flat in vec4 skySHR;
 //flat in vec4 skySHG;
@@ -55,28 +58,28 @@ float HenyeyGreensteinPhase(in float cosTheta, const float g) { // Henyey Greens
 
 #ifdef GI_ENABLED
 	vec4 SpatialFilter(in vec3 normal, in float dist, in float NdotV) {
-		ivec2 texel = ivec2(gl_FragCoord.xy) / 2;
+		ivec2 halfSize = textureSize(colortex9, 0);
+		ivec2 texel = clamp(ivec2(gl_FragCoord.xy) / 2, ivec2(0), halfSize - 1);
 
 		float sumWeight = 0.1;
-		vec4 light = texelFetch(colortex0, texel, 0) * sumWeight;
+		vec4 light = texelFetch(colortex9, texel, 0) * sumWeight;
 
 		for (uint i = 0u; i < 16u; ++i) {
 			ivec2 offset = offset4x4[i];
 			ivec2 sampleTexel = texel + offset * 2;
-			if (clamp(sampleTexel, ivec2(1), ivec2(screenSize * 0.5) - 1) != sampleTexel) continue;
+			if (clamp(sampleTexel, ivec2(1), halfSize - 1) != sampleTexel) continue;
 
-			vec4 prevData = texelFetch(colortex0, sampleTexel + ivec2(viewWidth * 0.5, 0), 0);
+			vec4 prevData = texelFetch(colortex11, sampleTexel, 0);
 
 			float weight = exp2(-dotSelf(offset) * 0.1);
 			weight *= exp2(-distance(prevData.w, dist) * 4.0 * NdotV); // Dist
 			weight *= pow16(max0(dot(prevData.xyz, normal))); // Normal
 
-			light += texelFetch(colortex0, sampleTexel, 0) * weight;
+			light += texelFetch(colortex9, sampleTexel, 0) * weight;
 			sumWeight += weight;
 		}
 
 		light /= max(1e-6, sumWeight);
-		//light.rgb = SRGBtoLinear(light.rgb);
 
 		return light;
 	}
@@ -209,7 +212,11 @@ void main() {
 		vec3 normal = DecodeNormal(gbuffer3.xy);
 		vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
 
-		vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#ifdef COMPACT_GBUFFER3
+			vec4 specTex = UnpackCompactSpec(gbuffer3.zw);
+		#else
+			vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#endif
 		Material material = GetMaterialData(specTex);
 		specTex.x = sqr(1.0 - specTex.x);
 		specularData = specTex.xy;
@@ -245,14 +252,7 @@ void main() {
 		//float sssDepth;
 		worldPos += gbufferModelViewInverse[3].xyz;
 
-		float distortFactor;
-		vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL));
-
-		vec3 shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);	
-
 		float distanceFade = saturate(pow16(rcp(shadowDistance * shadowDistance) * dotSelf(worldPos)));
-
-		vec2 blockerSearch = BlockerSearch(shadowProjPos, dither);
 
 		if (materialID == 35 || materialID == 36) specTex.ba += 0.2;
 
@@ -262,6 +262,21 @@ void main() {
 		#else
 			float sssAmount = oneMinus(distanceFade) * remap(64.0 / 255.0, 1.0, specTex.a) * SUBSERFACE_SCATTERING_STRENTGH;
 		#endif
+
+		float distortFactor = 1.0;
+		vec3 shadowProjPos = vec3(0.0);
+		vec2 blockerSearch = vec2(0.0);
+		float blockerCount = 0.0;
+		float deepBlockerCount = 0.0;
+		bool hasColoredBlocker = false;
+
+		if (distanceFade < 1.0 && (NdotL > 1e-3 || sssAmount > 1e-4)) {
+			float resBiasScale = clamp(2048.0 / realShadowMapRes, 1.0, 2.0);
+			vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL)) * resBiasScale;
+			shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);
+			blockerSearch = BlockerSearch(shadowProjPos, dither, blockerCount, deepBlockerCount, hasColoredBlocker);
+		}
+
 		if (sssAmount > 1e-4) {
 			vec3 subsurfaceScattering = CalculateSubsurfaceScattering(albedo, sssAmount, blockerSearch.y, LdotV);
 			sunlightMult *= 1.0 - sssAmount * 0.5;
@@ -271,12 +286,19 @@ void main() {
 		vec3 shadow = vec3(0.0);
 		vec3 specular = vec3(0.0);
 		if (NdotL > 1e-3) {
-			float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
-			shadow = PercentageCloserFilter(shadowProjPos, dither, penumbraScale);
+			if (distanceFade >= 1.0 || blockerCount < 0.5) {
+				shadow = vec3(1.0);
+			} else if (deepBlockerCount >= 6.5 && !hasColoredBlocker) {
+				shadow = vec3(distanceFade);
+			} else {
+				float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
+				shadow = PercentageCloserFilter(shadowProjPos, dither, penumbraScale, hasColoredBlocker);
+				shadow = mix(shadow, vec3(1.0), distanceFade);
+			}
 
 			if (maxOf(shadow) > 1e-6) {
 				#ifdef SCREEN_SPACE_SHADOWS
-					shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), dither, sssAmount);
+					if (opaqueDepth < 24.0 && NdotL > 0.04) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 				#endif
 				diffuse *= DiffuseHammon(LdotV, NdotV, NdotL, NdotH, material.roughness, albedo);
 
@@ -301,7 +323,7 @@ void main() {
 			vec4 indirectData = SpatialFilter(normal, opaqueDepth, NdotV);
 			float ao = indirectData.a;
 		#elif defined SSAO_ENABLED
-			float ao = texelFetch(colortex0, texel / 2, 0).a;
+			float ao = texelFetch(colortex9, texel / 2, 0).a;
 		#else
 			float ao = 1.0;
 		#endif

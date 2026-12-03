@@ -118,6 +118,11 @@ void main() {
 	colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
 
 	colortex3Out.xy = EncodeNormal(normalData);
-	colortex3Out.z = PackUnorm2x8(specularData.rg);
-	colortex3Out.w = PackUnorm2x8(specularData.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.z = specularData.r;
+		colortex3Out.w = PackCompactSSS(specularData.a);
+	#else
+		colortex3Out.z = PackUnorm2x8(specularData.rg);
+		colortex3Out.w = PackUnorm2x8(specularData.ba);
+	#endif
 }

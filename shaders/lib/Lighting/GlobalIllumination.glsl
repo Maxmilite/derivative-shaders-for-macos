@@ -3,7 +3,7 @@ uniform sampler2D shadowtex1;
 uniform sampler2D shadowcolor0;
 uniform sampler2D shadowcolor1;
 
-const int shadowMapResolution = 2048;  // Shadowmap resolution [1024 2048 4096 8192 16384 32768]
+const int shadowMapResolution = 1024;  // Shadowmap resolution [1024 1536 2048 4096 8192 16384 32768]
 
 //----------------------------------------------------------------------------//
 
@@ -53,9 +53,9 @@ vec3 CalculateRSM(in vec3 viewPos, in vec3 worldNormal, in float dither) {
 		ivec2 sampleTexel 			= ivec2(DistortShadowProjPos(coord) * realShadowMapRes);
 
 		#if defined DISTANT_HORIZONS && defined DH_SHADOW
-			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0) * 40.0 - 20.0;
+			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0).x * 40.0 - 20.0;
 		#else
-			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0) * 10.0 - 5.0;
+			float sampleDepth 		= texelFetch(shadowtex1, sampleTexel, 0).x * 10.0 - 5.0;
 		#endif
 
 		vec3 sampleVector 			= vec3(coord, sampleDepth) - shadowPos;

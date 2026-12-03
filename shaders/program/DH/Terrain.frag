@@ -82,6 +82,11 @@ void main() {
 	#endif
 
 	colortex3Out.xy = EncodeNormal(flatNormal);
-	// colortex3Out.z = PackUnorm2x8(specularData.rg);
-	colortex3Out.w = PackUnorm2x8(specularData.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.z = 0.0;
+		colortex3Out.w = PackCompactSSS(max(specularData.b, specularData.a));
+	#else
+		// colortex3Out.z = PackUnorm2x8(specularData.rg);
+		colortex3Out.w = PackUnorm2x8(specularData.ba);
+	#endif
 }

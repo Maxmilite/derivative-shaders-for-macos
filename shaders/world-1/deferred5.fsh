@@ -72,7 +72,11 @@ void main() {
 		vec3 normal = DecodeNormal(gbuffer3.xy);
 		vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
 
-		vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#ifdef COMPACT_GBUFFER3
+			vec4 specTex = UnpackCompactSpec(gbuffer3.zw);
+		#else
+			vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#endif
 		Material material = GetMaterialData(specTex);
 		specTex.x = sqr(1.0 - specTex.x);
 		specularData = specTex.xy;
@@ -88,7 +92,7 @@ void main() {
 
 		// AO
 		#ifdef SSAO_ENABLED
-			float ao = texelFetch(colortex0, texel / 2, 0).a;
+			float ao = texelFetch(colortex9, texel / 2, 0).a;
 			sceneData *= ao;
 		#else
 			float ao = 1.0;

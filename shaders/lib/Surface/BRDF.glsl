@@ -54,13 +54,15 @@ float DistributionGGX(in float NdotH, in float alpha2) {
 vec3 DiffuseHammon(in float LdotV, in float NdotV, in float NdotL, in float NdotH, in float roughness, in vec3 albedo) {
 	if (NdotL < 1e-6) return vec3(0.0);
     float facing = max0(LdotV) * 0.5 + 0.5;
-
-    //float singleSmooth = rcp(1.0 - (4.0 * sqrt(f0) + 5.0 * f0 * f0)) * 9.0 * fresnelSchlickInverse(f0, NdotL) * fresnelSchlickInverse(f0, NdotV);
-    //float singleSmooth = 1.05 * FresnelSchlickInverse(NdotL, 0.0) * FresnelSchlickInverse(NdotV, 0.0);
-    float singleSmooth = 1.05 * oneMinus(pow5(1.0 - max(NdotL, 1e-2))) * oneMinus(pow5(1.0 - max(NdotV, 1e-2)));
     float singleRough = facing * (0.45 - 0.2 * facing) * (rcp(NdotH) + 2.0);
 
-    float single = mix(singleSmooth, singleRough, roughness) * rPI;
+    float single;
+    if (roughness >= 0.999) {
+        single = singleRough * rPI;
+    } else {
+        float singleSmooth = 1.05 * oneMinus(pow5(1.0 - max(NdotL, 1e-2))) * oneMinus(pow5(1.0 - max(NdotV, 1e-2)));
+        single = mix(singleSmooth, singleRough, roughness) * rPI;
+    }
     float multi = 0.1159 * roughness;
 
     return (multi * albedo + single) * NdotL;
@@ -69,7 +71,11 @@ vec3 DiffuseHammon(in float LdotV, in float NdotV, in float NdotL, in float Ndot
 float SpecularBRDF(in float LdotH, in float NdotV, in float NdotL, in float NdotH, in float alpha2, in float f0) {
 	if (NdotL < 1e-5) return 0.0;
     float F = FresnelSchlick(LdotH, f0);
-	//if (F < 1e-2) return 0.0;
+    if (alpha2 >= 0.998) {
+        // Exact analytical limit at alpha2 = 1.0: D = rPI, V = 0.5 / (NdotV + NdotL)
+        float V = 0.5 / (max(NdotV, 1e-2) + max(NdotL, 1e-2));
+        return min(NdotL * rPI * V * F, 4.0);
+    }
 
 	float D = DistributionGGX(NdotH, alpha2);
     float V = V2SmithGGX(max(NdotV, 1e-2), max(NdotL, 1e-2), alpha2);

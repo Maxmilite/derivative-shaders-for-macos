@@ -70,16 +70,18 @@ vec4 CalculateSpecularReflections(/*inout vec3 color, */in vec3 normal, in vec3 
 	//	bool hit = ScreenSpaceRayTrace(viewPos, rayDir, dither, uint(RAYTRACE_SAMPLES * oneMinus(material.roughness)), screenPos);
 	//#endif
 
-	vec3 reflection;
+	ivec2 hitTexel = clamp(ivec2(screenPos.xy), ivec2(0), ivec2(screenSize) - 1);
+	vec3 reflection = vec3(0.0);
 
 	if (hit) {
 		// reflection = textureLod(colortex4, screenPos.xy * screenPixelSize, int(8.0 * sqrt(material.roughness))).rgb;
-		reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+		reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 	} else {
 		float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 		reflection = ComputeFakeSkyReflection(mat3(gbufferModelViewInverse) * rayDir);
 		reflection *= NdotU;
 	}
+	if (any(isnan(reflection)) || any(isinf(reflection))) reflection = vec3(0.0);
 
 
 	float dist = 0.0;
@@ -96,8 +98,8 @@ vec4 CalculateSpecularReflections(/*inout vec3 color, */in vec3 normal, in vec3 
 
 		specular = NdotL * F * V2 * V1Inverse;
 		//specular *= 1.0 - saturate(material.roughness * 4.0 - 1.5);	//roughness clamp
-		vec3 reflectViewPos = ScreenToViewSpace(vec3(screenPos.xy * screenPixelSize, GetDepthFix(ivec2(screenPos.xy))));
-		float rDist = distance(reflectViewPos, viewPos);
+		vec3 reflectViewPos = ScreenToViewSpace(vec3(vec2(hitTexel) * screenPixelSize, GetDepthFix(hitTexel)));
+		float rDist = hit ? distance(reflectViewPos, viewPos) : far;
 
 		dist = saturate(max(rDist * 2.0, material.roughness * 3.0));
 	} else {
@@ -112,6 +114,10 @@ vec4 CalculateSpecularReflections(/*inout vec3 color, */in vec3 normal, in vec3 
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	#ifndef MC_SPECULAR_MAP
+		discard;
+		return;
+	#endif
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 
 	//vec3 gbuffer3 = texelFetch(colortex3, texel, 0).rgb;
@@ -127,6 +133,12 @@ void main() {
 		vec3 screenPos = vec3(screenCoord, depth);
 		vec3 viewPos = ScreenToViewSpace(screenPos);
 		reflectionData = CalculateSpecularReflections(/*sceneData, */normal, screenPos, material, viewPos);
+	} else {
+		#ifdef MC_SPECULAR_MAP
+			reflectionData = vec4(0.0);
+		#else
+			discard;
+		#endif
 	}
 }
 

@@ -64,6 +64,8 @@ void CommonFog(inout vec3 color, in float dist) {
 	}
 #else
 	vec4 SpatialUpscale(in sampler2D tex, in vec2 coord, in float linearDepth) {
+		ivec2 halfSize = textureSize(tex, 0);
+		ivec2 fullSize = ivec2(screenSize);
 		ivec2 bias = ivec2(coord + frameCounter) % 2;
 		ivec2 texel = ivec2(coord * 0.5) + bias * 2;
 
@@ -72,15 +74,16 @@ void CommonFog(inout vec3 color, in float dist) {
 			ivec2( 0, 0), ivec2( 0,-2)
 		);
 
-		float sigmaZ = 64.0 / linearDepth;
+		float sigmaZ = 64.0 / max(linearDepth, 1e-4);
 
 		vec4 total = vec4(0.0);
 		float sumWeight = 0.0;
 
 		for (uint i = 0u; i < 4u; ++i) {
-			ivec2 sampleTexel = texel + offset[i];
+			ivec2 sampleTexel = clamp(texel + offset[i], ivec2(0), halfSize - 1);
+			ivec2 fullSampleTexel = clamp(sampleTexel * 2, ivec2(0), fullSize - 1);
 
-			float sampleDepth = GetDepthLinear(GetDepth(sampleTexel * 2));
+			float sampleDepth = GetDepthLinear(GetDepth(fullSampleTexel));
 
 			float weight = max(exp2(-abs(sampleDepth - linearDepth) * sigmaZ), 1e-6);
 			total += texelFetch(tex, sampleTexel, 0) * weight;
@@ -93,6 +96,8 @@ void CommonFog(inout vec3 color, in float dist) {
 
 	#if defined DISTANT_HORIZONS
 		vec4 SpatialUpscaleDH(in sampler2D tex, in vec2 coord, in float linearDepth) {
+			ivec2 halfSize = textureSize(tex, 0);
+			ivec2 fullSize = ivec2(screenSize);
 			ivec2 bias = ivec2(coord + frameCounter) % 2;
 			ivec2 texel = ivec2(coord * 0.5) + bias * 2;
 
@@ -101,15 +106,16 @@ void CommonFog(inout vec3 color, in float dist) {
 				ivec2( 0, 0), ivec2( 0,-2)
 			);
 
-			float sigmaZ = 64.0 / linearDepth;
+			float sigmaZ = 64.0 / max(linearDepth, 1e-4);
 
 			vec4 total = vec4(0.0);
 			float sumWeight = 0.0;
 
 			for (uint i = 0u; i < 4u; ++i) {
-				ivec2 sampleTexel = texel + offset[i];
+				ivec2 sampleTexel = clamp(texel + offset[i], ivec2(0), halfSize - 1);
+				ivec2 fullSampleTexel = clamp(sampleTexel * 2, ivec2(0), fullSize - 1);
 
-				float sampleDepth = GetDepthLinearDH(GetDepthDH(sampleTexel * 2));
+				float sampleDepth = GetDepthLinearDH(GetDepthDH(fullSampleTexel));
 
 				float weight = max(exp2(-abs(sampleDepth - linearDepth) * sigmaZ), 1e-6);
 				total += texelFetch(tex, sampleTexel, 0) * weight;

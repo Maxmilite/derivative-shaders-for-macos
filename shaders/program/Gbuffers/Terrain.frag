@@ -28,7 +28,9 @@ uniform vec3 worldLightVector;
 in vec4 tint;
 in vec2 texcoord;
 in vec3 minecraftPos;
-in vec3 viewPos;
+#ifdef PARALLAX
+	in vec3 viewPos;
+#endif
 
 in vec2 lightmap;
 
@@ -112,9 +114,11 @@ void main() {
 
 	float dither = InterleavedGradientNoiseTemporal(gl_FragCoord.xy);
 
-	vec2 texGradX = dFdx(texcoord);
-	vec2 texGradY = dFdy(texcoord);
-	mat2 texGrad = mat2(texGradX, texGradY);
+	#if defined PARALLAX || ANISOTROPIC_FILTER > 0
+		vec2 texGradX = dFdx(texcoord);
+		vec2 texGradY = dFdy(texcoord);
+		mat2 texGrad = mat2(texGradX, texGradY);
+	#endif
 	#ifdef PARALLAX
 		#define ReadTexture(tex) textureGrad(tex, parallaxCoord, texGradX, texGradY)
 
@@ -188,7 +192,9 @@ void main() {
 	#endif
 	{ albedo *= ReadTexture(tex); }
 
-	if (albedo.a < 0.1) { discard; return; }
+	#ifndef TERRAIN_SOLID
+		if (albedo.a < 0.1) { discard; return; }
+	#endif
 
 	#ifdef WHITE_WORLD
 		albedo.rgb = vec3(1.0);
@@ -245,7 +251,15 @@ void main() {
 		if (materialIDs == 7u || materialIDs == 10u) specularData.a = 0.7;
 	#endif
 
-	normalData = normalize(tbnMatrix * normalData);
+	#if !defined MC_NORMAL_MAP && !defined PARALLAX
+		#if defined IS_OVERWORLD
+			normalData = (wetnessCustom > 1e-2) ? normalize(tbnMatrix * normalData) : tbnMatrix[2];
+		#else
+			normalData = tbnMatrix[2];
+		#endif
+	#else
+		normalData = normalize(tbnMatrix * normalData);
+	#endif
 
 	albedoData = albedo.rgb;
 
@@ -253,6 +267,11 @@ void main() {
 	colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
 
 	colortex3Out.xy = EncodeNormal(normalData);
-	colortex3Out.z = PackUnorm2x8(specularData.rg);
-	colortex3Out.w = PackUnorm2x8(specularData.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.z = specularData.r;
+		colortex3Out.w = PackCompactSSS(specularData.a);
+	#else
+		colortex3Out.z = PackUnorm2x8(specularData.rg);
+		colortex3Out.w = PackUnorm2x8(specularData.ba);
+	#endif
 }

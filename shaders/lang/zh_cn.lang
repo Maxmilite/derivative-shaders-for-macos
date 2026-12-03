@@ -15,6 +15,7 @@ value.Version.3=§b2.0.1
 #--# Profiles #----------------------------------------------------------------#
 
 profile.Default=§b默认
+profile.LowPower=§a低功耗/高帧率
 profile.Film=§6电影
 profile.Survival=§e生存
 #profile.Low=低
@@ -77,6 +78,10 @@ option.REFRACTIVE_DISPERSION=§6折射色散
 
 #--# Water #-------------------------------------------------------------------#
 
+option.WATER_WAVE_STYLE=§b水面波纹风格
+value.WATER_WAVE_STYLE.0=原生流畅 (Derivative)
+value.WATER_WAVE_STYLE.1=SEUS 锐利 (Simplex)
+option.WATER_WAVE_STYLE.comment=选择水波算法：原生流畅为原始 3 阶平滑水波（高性能）；SEUS 锐利为解析 Simplex 摆线波（波峰更锐利但开销更高）
 option.WATER_WAVE_HEIGHT=水波高度
 option.WATER_WAVE_SPEED=水波速度
 option.WATER_FOG_DENSITY=水雾密度
@@ -448,3 +453,7 @@ suffix.WHITE_BALANCE=K
 value.DEBUG_NORMAL.0=关
 value.DEBUG_NORMAL.1=View Normal
 value.DEBUG_NORMAL.2=World Normal
+
+option.RENDER_SCALE=渲染缩放
+suffix.RENDER_SCALE=%
+option.RENDER_SCALE.comment=§b内部渲染分辨率百分比（100%为原生，67%/75%通过 Catmull-Rom + RCAS 升采样至原生 Retina 并保持 UI 清晰）

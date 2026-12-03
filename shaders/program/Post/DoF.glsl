@@ -43,7 +43,7 @@ void main() {
 
     #if FOCUS_MODE == 0
         //float focus = centerDepthSmooth;
-        float focusDist = texelFetch(colortex5, ivec2(1), 0).a;
+        float focusDist = texelFetch(colortex10, ivec2(1, 0), 0).r;
     #else
         float focus = far * (MANUAL_FOCUS - near) / ((far - near) * MANUAL_FOCUS);
         float focusDist = GetDepthLinear(focus);
@@ -71,16 +71,17 @@ void main() {
     	ivec2 chromaOffset = ivec2(normalize(screenCoord - 0.5) * 0.5 * CoC);
     #endif
 
+    ivec2 maxTexel = ivec2(screenSize) - 1;
     for (uint i = 0u; i < DOF_SAMPLES; ++i, rot *= goldenRotate) {
 		vec2 sampleOffset = rot * sqrt((noise + i) * rSteps);
 
         #ifdef DOF_CHROMA_DISPERSION
 			ivec2 sampleCoord = texel + ivec2(sampleOffset);
-        	sceneData.r += texelFetch(colortex4, sampleCoord + chromaOffset, 0).r;
-        	sceneData.g += texelFetch(colortex4, sampleCoord, 0).g;
-        	sceneData.b += texelFetch(colortex4, sampleCoord - chromaOffset, 0).b;
+        	sceneData.r += texelFetch(colortex4, clamp(sampleCoord + chromaOffset, ivec2(0), maxTexel), 0).r;
+        	sceneData.g += texelFetch(colortex4, clamp(sampleCoord, ivec2(0), maxTexel), 0).g;
+        	sceneData.b += texelFetch(colortex4, clamp(sampleCoord - chromaOffset, ivec2(0), maxTexel), 0).b;
 		#else
-        	sceneData += texelFetch(colortex4, texel + ivec2(sampleOffset), 0).rgb;
+        	sceneData += texelFetch(colortex4, clamp(texel + ivec2(sampleOffset), ivec2(0), maxTexel), 0).rgb;
         #endif
     }
 

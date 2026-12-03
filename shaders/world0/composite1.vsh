@@ -17,7 +17,7 @@ void main() {
 	gl_Position = vec4(gl_Vertex.xy * 2.0 - 1.0, 0.0, 1.0);
 	screenCoord = gl_MultiTexCoord0.xy;
 
-	directIlluminance = texelFetch(colortex5, ivec2(skyCaptureRes.x, 0), 0).rgb;
+	directIlluminance = texelFetch(colortex13, ivec2(skyCaptureRes.x, 0), 0).rgb;
 	//colorMistlight = CumulusSunlightColor();
 /*
 	vec4 skySHR,
@@ -28,5 +28,5 @@ void main() {
 		skySHR, skySHG, skySHB,
 		skyIlluminance);
 */
-	skyIlluminance = texelFetch(colortex5, ivec2(skyCaptureRes.x, 1), 0).rgb;
+	skyIlluminance = texelFetch(colortex13, ivec2(skyCaptureRes.x, 1), 0).rgb;
 }

@@ -125,11 +125,15 @@ vec2 UnpackUnorm2x8(float pack) {
 }
 
 vec3 LinearToSRGB(in vec3 color) {
-	return mix(color * 12.92, 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055, lessThan(vec3(0.0031308), color));
+	vec3 c = max0(color);
+	vec3 s1 = sqrt(c);
+	vec3 s2 = sqrt(s1);
+	vec3 s3 = sqrt(s2);
+	return max0(0.662002687 * s1 + 0.684122060 * s2 - 0.323583601 * s3 - 0.0225411470 * c);
 }
 
 vec3 SRGBtoLinear(in vec3 color) {
-	return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), lessThan(vec3(0.04045), color));
+	return color * (color * (color * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
 float GetLuminance(in vec3 color) {
@@ -299,5 +303,16 @@ vec4 textureBicubicLod(in sampler2D tex, in vec2 coord, in int lod) {
 
     return mix(mix(sample3, sample2, sx), mix(sample1, sample0, sx), sy);
 }
+
+#if !defined SPECULAR_MAP && !defined NORMAL_MAP
+	#define COMPACT_GBUFFER3
+	float PackCompactSSS(in float sss) {
+		return sss > 0.85 ? 1.0 : (sss > 0.55 ? 0.67 : (sss > 0.2 ? 0.34 : 0.0));
+	}
+	vec4 UnpackCompactSpec(in vec2 zw) {
+		float sss = zw.y > 0.85 ? (254.0 / 255.0) : (zw.y > 0.5 ? 0.7 : (zw.y > 0.16 ? 0.45 : 0.0));
+		return vec4(zw.x, zw.x * 0.04, 0.0, sss);
+	}
+#endif
 
 #endif // INCLUDE_COMMON

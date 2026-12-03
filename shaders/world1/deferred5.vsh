@@ -3,6 +3,10 @@
 out vec2 screenCoord;
 
 flat out vec3 blocklightColor;
+flat out vec3 viewLightVector;
+
+uniform mat4 gbufferModelView;
+uniform vec3 worldLightVector;
 
 #include "/lib/Head/Common.inc"
 
@@ -11,4 +15,5 @@ void main() {
 	screenCoord = gl_MultiTexCoord0.xy;
 
 	blocklightColor = Blackbody(float(TORCHLIGHT_COLOR_TEMPERATURE));
+	viewLightVector = mat3(gbufferModelView) * worldLightVector;
 }

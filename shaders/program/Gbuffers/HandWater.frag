@@ -1,11 +1,16 @@
 
+#include "/lib/Head/Common.inc"
+
 layout(location = 0) out vec3 colortex7Out;
 layout(location = 1) out vec4 reflectionData;
 layout(location = 2) out vec4 colortex3Out;
 
-/* DRAWBUFFERS:723 */
-
-#include "/lib/Head/Common.inc"
+#ifdef COMPACT_GBUFFER3
+	layout(location = 3) out vec4 translucentAlbedoOut;
+	/* DRAWBUFFERS:7236 */
+#else
+	/* DRAWBUFFERS:723 */
+#endif
 
 uniform sampler2D tex;
 #ifdef MC_NORMAL_MAP
@@ -42,7 +47,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	vec3 rayDir = reflect(viewDir, normal);
 
 	float NdotL = dot(normal, rayDir);
-	if (NdotL < 1e-6) return vec4(0.0);
+	if (NdotL < 1e-6) return vec4(0.0, 0.0, 0.0, 1.0);
 
 	//float dither = BlueNoiseTemporal(0.447213595);
 	float dither = InterleavedGradientNoiseTemporal(gl_FragCoord.xy);
@@ -55,17 +60,18 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	//	bool hit = ScreenSpaceRayTrace(viewPos, rayDir, dither, RAYTRACE_SAMPLES, screenPos);
 	//#endif
 
+	ivec2 hitTexel = clamp(ivec2(screenPos.xy), ivec2(0), ivec2(screenSize) - 1);
 	vec3 reflection = vec3(0.0);
 
 	if (hit) {
-		reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+		reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 	}
 	#if defined IS_OVERWORLD
 		else if (skylight > 1e-3) {
 			vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 			float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 			//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-			vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+			vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 			// vec3 sunmoon = RenderSun(rayDirWorld, worldSunVector);
 			// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
@@ -89,6 +95,8 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 			reflection *= NdotU;
 		}
 	#endif
+
+	if (any(isnan(reflection)) || any(isinf(reflection))) reflection = vec3(0.0);
 
 	float specular;
 	if (isEyeInWater == 1) { // 全反射
@@ -118,8 +126,13 @@ void main() {
 	colortex7Out.z = 16.1 / 255.0;
 
 	colortex3Out.xy = EncodeNormal(normalData);
-	colortex3Out.z = PackUnorm2x8(albedo.rg);
-	colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.zw = vec2(0.0);
+		translucentAlbedoOut = albedo;
+	#else
+		colortex3Out.z = PackUnorm2x8(albedo.rg);
+		colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#endif
 
 	reflectionData = CalculateSpecularReflections(normalData, cube(lightmap.g), viewPos.xyz);
 }

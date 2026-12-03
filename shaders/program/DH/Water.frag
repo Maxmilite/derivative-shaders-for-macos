@@ -1,11 +1,16 @@
 
+#include "/lib/Head/Common.inc"
+
 layout(location = 0) out vec3 colortex7Out;
 layout(location = 1) out vec4 reflectionData;
 layout(location = 2) out vec4 colortex3Out;
 
-/* DRAWBUFFERS:723 */
-
-#include "/lib/Head/Common.inc"
+#ifdef COMPACT_GBUFFER3
+	layout(location = 3) out vec4 translucentAlbedoOut;
+	/* DRAWBUFFERS:7236 */
+#else
+	/* DRAWBUFFERS:723 */
+#endif
 
 #include "/lib/Head/Uniforms.inc"
 
@@ -27,15 +32,29 @@ flat in uint materialIDs;
 #include "/lib/Water/WaterWave.glsl"
 
 vec2 GetWaterParallaxCoord(in vec3 position, in vec3 tangentViewVector) {
+	vec2 basePos = position.xz - position.y;
+	float lodScale = WaterLodScale(basePos);
+
 	vec3 stepSize = tangentViewVector * vec3(vec2(0.1 * WATER_WAVE_HEIGHT), 1.0);
-    stepSize *= 0.02 / abs(stepSize.z);
+	stepSize *= 0.08 / max(abs(stepSize.z), 1e-4);
 
-    vec3 samplePos = vec3(position.xz - position.y, 1.0) + stepSize;
-	float sampleHeight = WaterHeight(samplePos.xy);
+	vec3 prevPos = vec3(basePos, 1.0);
+	float prevHeight = WaterHeightFast(prevPos.xy, lodScale);
+	vec3 samplePos = prevPos + stepSize;
+	float sampleHeight = WaterHeightFast(samplePos.xy, lodScale);
 
-	for (uint i = 0u; sampleHeight < samplePos.z && i < 60u; ++i) {
-        samplePos += stepSize;
-		sampleHeight = WaterHeight(samplePos.xy);
+	for (uint i = 0u; sampleHeight < samplePos.z && i < 12u; ++i) {
+		prevPos = samplePos;
+		prevHeight = sampleHeight;
+		samplePos += stepSize;
+		sampleHeight = WaterHeightFast(samplePos.xy, lodScale);
+	}
+
+	if (sampleHeight >= samplePos.z) {
+		float d0 = prevPos.z - prevHeight;
+		float d1 = sampleHeight - samplePos.z;
+		float t = saturate(d0 / max(d0 + d1, 1e-4));
+		return mix(prevPos.xy, samplePos.xy, t);
 	}
 
 	return samplePos.xy;
@@ -58,7 +77,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	vec3 rayDir = reflect(viewDir, normal);
 
 	float NdotL = dot(normal, rayDir);
-	if (NdotL < 1e-6) return vec4(0.0);
+	if (NdotL < 1e-6) return vec4(0.0, 0.0, 0.0, 1.0);
 
 	//float dither = BlueNoiseTemporal(0.447213595);
 	float dither = InterleavedGradientNoiseTemporal(gl_FragCoord.xy);
@@ -69,28 +88,32 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	bool hit = ScreenSpaceRayTraceDH(viewPos, rayDir, dither, RAYTRACE_SAMPLES, screenPos);
 	// bool hit = false;
 
-	vec3 reflection;
+	ivec2 hitTexel = clamp(ivec2(screenPos.xy), ivec2(0), ivec2(screenSize) - 1);
+	vec3 reflection = vec3(0.0);
 	if (materialIDs == 17u) {
 		#ifdef REAL_SKY_REFLECTION
 			if (isEyeInWater == 0) {
+				if (hit) {
+					reflection = texelFetch(colortex4, hitTexel, 0).rgb;
+				}
 				if (skylight > 1e-3) {
 					vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 					float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 					//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-					vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+					vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 					vec3 sunmoon = RenderSunReflection(rayDirWorld, worldSunVector);
 					sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
 
-					reflection = hit ? texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb : skyboxData.rgb * skylight * NdotU;
+					if (!hit) reflection = skyboxData.rgb * skylight * NdotU;
 					reflection += sunmoon * skyboxData.a * skylight * AtmosphereAbsorption(rayDirWorld, AtmosphereExtent);
 				}
 			} else {
-				reflection = hit ? texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb : vec3(0.05, 0.7, 1.0) * 0.3;
+				reflection = hit ? texelFetch(colortex4, hitTexel, 0).rgb : vec3(0.05, 0.7, 1.0) * 0.3;
 			}
 		#else
 			if (hit) {
-				reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+				reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 			}
 			#if defined IS_OVERWORLD
 				else if (skylight > 1e-3) {
@@ -98,7 +121,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 						vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 						float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 						//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-						vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+						vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 						// vec3 sunmoon = RenderSunReflection(rayDirWorld, worldSunVector);
 						// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
@@ -132,14 +155,14 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 		#endif
 	} else {
 		if (hit) {
-			reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+			reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 		}
 		#if defined IS_OVERWORLD
 			else if (skylight > 1e-3) {
 				vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 				float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 				//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-				vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+				vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 				// vec3 sunmoon = RenderSun(rayDirWorld, worldSunVector);
 				// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
@@ -164,6 +187,8 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 			}
 		#endif
 	}
+
+	if (any(isnan(reflection)) || any(isinf(reflection))) reflection = vec3(0.0);
 
 	float specular;
 	if (isEyeInWater == 1) { // 全反射
@@ -239,8 +264,13 @@ void main() {
 	colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
 
 	colortex3Out.xy = EncodeNormal(normalData);
-	colortex3Out.z = PackUnorm2x8(albedo.rg);
-	colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.zw = vec2(0.0);
+		translucentAlbedoOut = albedo;
+	#else
+		colortex3Out.z = PackUnorm2x8(albedo.rg);
+		colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#endif
 
 	reflectionData = CalculateSpecularReflections(normalData, cube(lightmap.g), viewPos.xyz);
 }

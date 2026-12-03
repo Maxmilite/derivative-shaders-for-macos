@@ -11,6 +11,7 @@ in vec2 screenCoord;
 flat in vec3 directIlluminance;
 flat in vec3 skyIlluminance;
 flat in vec3 blocklightColor;
+flat in vec3 viewLightVector;
 
 flat in vec4 skySHR;
 flat in vec4 skySHG;
@@ -21,7 +22,9 @@ flat in vec4 skySHB;
 uniform sampler2D shadowtex1; // macOS 移植: 原为 sampler2DShadow（硬件 PCF 在此驱动恒返回 0）
 uniform sampler2D shadowtex0;
 uniform sampler2D shadowcolor0;
-uniform sampler2D shadowcolor1;
+#ifdef GI_ENABLED
+	uniform sampler2D shadowcolor1;
+#endif
 
 #include "/lib/Head/Common.inc"
 #include "/lib/Head/Uniforms.inc"
@@ -43,28 +46,28 @@ uniform sampler2D shadowcolor1;
 
 #ifdef GI_ENABLED
 	vec4 SpatialFilter(in vec3 normal, in float dist, in float NdotV) {
-		ivec2 texel = ivec2(gl_FragCoord.xy) / 2;
+		ivec2 halfSize = textureSize(colortex9, 0);
+		ivec2 texel = clamp(ivec2(gl_FragCoord.xy) / 2, ivec2(0), halfSize - 1);
 
 		float sumWeight = 0.1;
-		vec4 light = texelFetch(colortex0, texel, 0) * sumWeight;
+		vec4 light = texelFetch(colortex9, texel, 0) * sumWeight;
 
 		for (uint i = 0u; i < 16u; ++i) {
 			ivec2 offset = offset4x4[i];
 			ivec2 sampleTexel = texel + offset * 2;
-			if (clamp(sampleTexel, ivec2(1), ivec2(screenSize * 0.5) - 1) != sampleTexel) continue;
+			if (clamp(sampleTexel, ivec2(1), halfSize - 1) != sampleTexel) continue;
 
-			vec4 prevData = texelFetch(colortex0, sampleTexel + ivec2(viewWidth * 0.5, 0), 0);
+			vec4 prevData = texelFetch(colortex11, sampleTexel, 0);
 
 			float weight = exp2(-dotSelf(offset) * 0.1);
 			weight *= exp2(-distance(prevData.w, dist) * 4.0 * NdotV); // Dist
 			weight *= pow16(max0(dot(prevData.xyz, normal))); // Normal
 
-			light += texelFetch(colortex0, sampleTexel, 0) * weight;
+			light += texelFetch(colortex9, sampleTexel, 0) * weight;
 			sumWeight += weight;
 		}
 
 		light /= max(1e-6, sumWeight);
-		//light.rgb = SRGBtoLinear(light.rgb);
 
 		return light;
 	}
@@ -139,12 +142,81 @@ uniform sampler2D shadowcolor1;
 	}
 #endif
 
+// Procedural 3D lunar sphere with real Minecraft moonPhase lighting, lunar maria/craters, and atmospheric halo
+vec3 RenderMoon3D(in vec3 worldDir, in vec3 sunVector, out float starOcclusion) {
+	starOcclusion = 1.0;
+	vec3 moonDir = -sunVector;
+	float moonVisibility = smoothstep(-0.06, 0.04, moonDir.y);
+	float cosTheta = dot(worldDir, moonDir);
+	if (moonVisibility <= 0.0 || cosTheta < 0.6) return vec3(0.0);
+
+	float angle = fastAcos(clamp(cosTheta, -1.0, 1.0));
+	float phaseAngle = float(moonPhase) * (TAU * 0.125);
+	float phaseLit = 0.5 + 0.5 * cos(phaseAngle);
+
+	// Soft atmospheric moon halo (scales with lunar phase and smoothly fades to 0 before cosTheta = 0.6)
+	#ifdef BLOOM_ENABLED
+		float haloScale = 0.35;
+	#else
+		float haloScale = 1.0;
+	#endif
+	float haloFade = smoothstep(0.60, 0.88, cosTheta) * moonVisibility;
+	float halo = (exp(-angle * 22.0) * 0.08 + exp(-angle * 6.0) * 0.015) * (0.04 + 0.96 * phaseLit) * haloScale * haloFade;
+	vec3 result = vec3(0.76, 0.85, 1.0) * halo * (0.35 + nightVision * 0.5);
+
+	const float moonRadius = 0.030;
+	if (angle < moonRadius * 1.15) {
+		vec3 upRef = abs(moonDir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+		vec3 moonRight = normalize(cross(upRef, moonDir));
+		vec3 moonUp = cross(moonDir, moonRight);
+
+		vec2 discUV = vec2(dot(worldDir, moonRight), dot(worldDir, moonUp)) / sin(moonRadius);
+		float r2 = dot(discUV, discUV);
+		float discMask = smoothstep(1.0, 0.90, r2);
+		starOcclusion = 1.0 - discMask;
+
+		if (discMask > 1e-4) {
+			vec3 sphereN = normalize(vec3(discUV.x, discUV.y, sqrt(max(1.0 - r2, 0.0))));
+
+			// Spherical texture coords so lunar maria & craters wrap naturally around the 3D sphere
+			vec2 spUV = vec2(atan(sphereN.x, sphereN.z) * 0.24 + 0.37, asin(clamp(sphereN.y, -1.0, 1.0)) * 0.24 + 0.52);
+			float maria = texture(noisetex, spUV * 0.35).x * 0.65 + texture(noisetex, spUV * 0.90 + 0.17).x * 0.35;
+			float crater0 = texture(noisetex, spUV * 2.6 + 0.41).x;
+			float craterX = texture(noisetex, spUV * 2.6 + vec2(0.416, 0.41)).x;
+			float craterY = texture(noisetex, spUV * 2.6 + vec2(0.41, 0.416)).x;
+			float fine = texture(noisetex, spUV * 7.0 + 0.73).x;
+
+			float mariaMask = smoothstep(0.36, 0.64, maria);
+			vec3 lunarAlbedo = mix(vec3(0.16, 0.19, 0.26), vec3(1.0, 0.99, 0.96), mariaMask);
+			lunarAlbedo *= 0.76 + 0.34 * crater0 + 0.14 * (fine - 0.5);
+
+			// Subtle micro-relief along the lunar terminator
+			vec3 bumpedN = normalize(sphereN + vec3((crater0 - craterX) * 1.8, (crater0 - craterY) * 1.8, 0.0));
+
+			// Exact lunar phase sunlight direction (0=Full, 2=Last Quarter, 4=New, 6=First Quarter)
+			vec3 phaseLight = normalize(vec3(sin(phaseAngle), 0.16 * sin(phaseAngle), cos(phaseAngle)));
+			float NdotL = dot(bumpedN, phaseLight);
+			float termMask = smoothstep(-0.05, 0.06, NdotL);
+			// Lommel-Seeliger lunar regolith reflectance (bright highlands, visible maria & crisp terminator)
+			float lommel = max0(NdotL) / (max0(NdotL) + max0(sphereN.z) * 0.30 + 0.10);
+			float lit = termMask * lommel;
+
+			// Subtle cool blue earthshine on the unlit hemisphere
+			float earthshine = 0.014 * (0.45 + 0.55 * sphereN.z);
+			vec3 surface = lunarAlbedo * (vec3(0.98, 0.99, 1.0) * lit * 2.2 + vec3(0.42, 0.56, 0.88) * earthshine);
+
+			result = result * (1.0 - discMask) + surface * (0.45 + nightVision * 0.5) * discMask;
+		}
+	}
+
+	return result;
+}
+
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 
-	vec3 albedoRaw = texelFetch(colortex6, texel, 0).rgb;
-	vec3 albedo = SRGBtoLinear(albedoRaw);
+
 
 	float depth = GetDepthFix(texel);
 
@@ -168,18 +240,20 @@ void main() {
 	if (depth >= 1.0 && materialID != 36) {
 		// Sky & Clouds
 		vec2 skyCaptureCoord = ProjectSky(worldDir);
-		sceneData = textureBicubic(colortex5, skyCaptureCoord).rgb;
+		sceneData = texture(colortex13, skyCaptureCoord).rgb;
 		#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
-			// vec4 cloudData = textureBicubic(colortex1, screenCoord);
-			vec4 cloudData = texelFetch(colortex1, texel, 0);
+			vec4 cloudData = texture(colortex1, screenCoord);
 			sceneData = sceneData * cloudData.a + cloudData.rgb;
 		#endif
 
-		// Sun & Moon
-		vec3 transmittance = texture(colortex4, skyCaptureCoord).rgb;
+		// Sun & 3D Moon
+		float moonStarOcclusion = 1.0;
+		vec3 transmittance = texture(colortex14, skyCaptureCoord).rgb;
 		if (maxOf(transmittance) > 1e-4) {
 			vec3 sunmoon = RenderSun(worldDir, worldSunVector);
-			sunmoon += albedo * 2.0 * step(0.06, albedo.g) * (0.2 + nightVision);
+			if (worldSunVector.y < 0.08) {
+				sunmoon += RenderMoon3D(worldDir, worldSunVector, moonStarOcclusion);
+			}
 
 			#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
 				sunmoon *= cloudData.a;
@@ -188,10 +262,9 @@ void main() {
 			sceneData += sunmoon * transmittance;
 		}
 
-		// macOS 移植: 星空原本和日月一起被上面的 transmittance 门控，夜间该透过率恒为 0，
-		// 于是整段（含 RenderStars）被跳过，夜空纯黑。星星与太阳透过率无关，单独叠加。
-		{
-			vec3 stars = RenderStars(worldDir);
+		// Skip procedural stars & Blackbody math during daytime (invisible against bright sky)
+		if (worldSunVector.y < 0.15) {
+			vec3 stars = RenderStars(worldDir) * moonStarOcclusion;
 
 			#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
 				stars *= cloudData.a;
@@ -203,6 +276,8 @@ void main() {
 		specularData = vec2(1.0, 0.0);
 	} else {
 		sceneData = vec3(0.0);
+		vec3 albedoRaw = texelFetch(colortex6, texel, 0).rgb;
+		vec3 albedo = SRGBtoLinear(albedoRaw);
 
 		vec4 gbuffer3 = texelFetch(colortex3, texel, 0);
 		//int materialIDT = int(texelFetch(colortex1, texel, 0).b * 255.0);
@@ -216,7 +291,11 @@ void main() {
 		vec3 normal = DecodeNormal(gbuffer3.xy);
 		vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
 
-		vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#ifdef COMPACT_GBUFFER3
+			vec4 specTex = UnpackCompactSpec(gbuffer3.zw);
+		#else
+			vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#endif
 		Material material = GetMaterialData(specTex);
 		specTex.x = sqr(oneMinus(specTex.x) * oneMinus(wetnessCustom * 0.3));
 		specularData = specTex.xy;
@@ -260,14 +339,7 @@ void main() {
 
 		//float sssDepth;
 
-		float distortFactor;
-		vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL));
-
-		vec3 shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);	
-
 		float distanceFade = saturate(pow16(rcp(shadowDistance * shadowDistance) * dotSelf(worldPos)));
-
-		vec2 blockerSearch = BlockerSearch(shadowProjPos, dither);
 
 		if (materialID == 35 || materialID == 36) specTex.ba += 0.2;
 
@@ -277,6 +349,24 @@ void main() {
 		#else
 			float sssAmount = oneMinus(distanceFade) * remap(64.0 / 255.0, 1.0, specTex.a) * SUBSERFACE_SCATTERING_STRENTGH;
 		#endif
+
+		bool needDirectShadow = (NdotL > 1e-3 && mcLightmap.g > 1e-5);
+		bool needShadowLookup = (distanceFade < 1.0) && (needDirectShadow || sssAmount > 1e-4);
+
+		float distortFactor = 1.0;
+		vec3 shadowProjPos = vec3(0.0);
+		vec2 blockerSearch = vec2(0.0);
+		float blockerCount = 0.0;
+		float deepBlockerCount = 0.0;
+		bool hasColoredBlocker = false;
+
+		if (needShadowLookup) {
+			float resBiasScale = clamp(2048.0 / realShadowMapRes, 1.0, 2.0);
+			vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL)) * resBiasScale;
+			shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);
+			blockerSearch = BlockerSearch(shadowProjPos, dither, blockerCount, deepBlockerCount, hasColoredBlocker);
+		}
+
 		if (sssAmount > 1e-4) {
 			vec3 subsurfaceScattering = CalculateSubsurfaceScattering(albedo, sssAmount, blockerSearch.y, LdotV);
 			subsurfaceScattering *= eyeSkylightFix;
@@ -286,18 +376,24 @@ void main() {
 
 		vec3 shadow = vec3(0.0);
 		vec3 specular = vec3(0.0);
-		if (NdotL > 1e-3) {
-			float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
-			if (distanceFade < 1.0) shadow = PercentageCloserFilter(shadowProjPos, dither, penumbraScale);
-			shadow = mix(shadow, vec3(1.0), distanceFade);
+		if (needDirectShadow) {
+			if (distanceFade >= 1.0 || blockerCount < 0.5) {
+				shadow = vec3(1.0);
+			} else if (deepBlockerCount >= 6.5 && !hasColoredBlocker) {
+				shadow = vec3(distanceFade);
+			} else {
+				float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
+				shadow = PercentageCloserFilter(shadowProjPos, dither, penumbraScale, hasColoredBlocker);
+				shadow = mix(shadow, vec3(1.0), distanceFade);
+			}
 
 			if (maxOf(shadow) > 1e-6) {
 				#ifdef SCREEN_SPACE_SHADOWS
 					#if defined DISTANT_HORIZONS
-						if (dhRange) shadow *= ScreenSpaceShadowDH(viewPos, vec3(screenCoord, depth), dither, sssAmount);		
-						else shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), dither, sssAmount);
+						if (dhRange) shadow *= ScreenSpaceShadowDH(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
+						else if (opaqueDepth < 24.0 && NdotL > 0.04) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 					#else
-						shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), dither, sssAmount);
+						if (opaqueDepth < 24.0 && NdotL > 0.04) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 					#endif
 				#endif
 				diffuse *= DiffuseHammon(LdotV, NdotV, NdotL, NdotH, material.roughness, albedo);
@@ -343,7 +439,7 @@ void main() {
 			vec4 indirectData = SpatialFilter(normal, opaqueDepth, NdotV);
 			float ao = indirectData.a;
 		#elif defined SSAO_ENABLED
-			float ao = texelFetch(colortex0, texel / 2, 0).a;
+			float ao = texelFetch(colortex9, texel / 2, 0).a;
 		#else
 			float ao = 1.0;
 		#endif

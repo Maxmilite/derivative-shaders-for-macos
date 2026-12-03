@@ -23,15 +23,15 @@ vec2 DistortShadowSpace(in vec2 shadowClipPos) {
 	return shadowClipPos * 0.5 + 0.5;
 }
 
-#ifdef DARK_END
-	float darkEnd = float(bossBattle == 2 || bossBattle == 3);
-#else
-	float darkEnd = 0.0;
-#endif
+float GetDarkEnd() {
+	#ifdef DARK_END
+		return float(bossBattle == 2 || bossBattle == 3);
+	#else
+		return 0.0;
+	#endif
+}
 
-vec3 fogWind = vec3(1.0, 0.3, 0.6) * worldTimeCounter * (0.006 + darkEnd * 0.02);
-
-float CalculateFogDensity(in vec3 rayPosition) {
+float CalculateFogDensity(in vec3 rayPosition, in float darkEnd, in vec3 fogWind) {
 	float falloff = exp2(-abs(rayPosition.y + 24.0) * 0.015);
 
 	rayPosition *= 0.015;
@@ -49,13 +49,15 @@ float CalculateFogDensity(in vec3 rayPosition) {
 	return saturate(falloff * noise * 40.0 - 8.0 + darkEnd) * 0.2;
 }
 
-const int shadowMapResolution = 2048;  // Shadowmap resolution [1024 2048 4096 8192 16384 32768]
+const int shadowMapResolution = 1024;  // Shadowmap resolution [1024 1536 2048 4096 8192 16384 32768]
 const float realShadowMapRes = shadowMapResolution * MC_SHADOW_QUALITY;
 
 vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither) {	
 	//worldPos *= min(1.0, far / length(worldPos));
 	//worldPos *= min(1.0, far * 1.2 / length(worldPos));
 	//worldPos *= min(1.0, far / length(worldPos));
+	float darkEnd = GetDarkEnd();
+	vec3 fogWind = vec3(1.0, 0.3, 0.6) * worldTimeCounter * (0.006 + darkEnd * 0.02);
 	float rayLength = min(1e3, length(worldPos));
 
 	uint steps = uint(12.0 + rayLength * 0.1);
@@ -96,7 +98,7 @@ vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither)
 		ivec2 shadowTexel = ivec2(shadowProjPos * realShadowMapRes);
 	
 		float fogDensity = airDensity;
-		float density = CalculateFogDensity(rayPosition);
+		float density = CalculateFogDensity(rayPosition, darkEnd, fogWind);
 		fogDensity += density;
 
 		if (fogDensity < 1e-5) continue;
@@ -116,7 +118,7 @@ vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither)
 			float stepLength = 5.0, sunlightOD = 0.0;
 			vec3 checkPos = rayPosition;
 			for (uint i = 0u; i < 4u; ++i, checkPos += worldLightVector * stepLength) {
-				float density = CalculateFogDensity(checkPos);
+				float density = CalculateFogDensity(checkPos, darkEnd, fogWind);
 				if (density < 1e-5) continue;
 				sunlightOD += density * stepLength;
 				stepLength *= 1.5;
@@ -182,14 +184,19 @@ vec3 UnderwaterVolumetricLight(in vec3 worldPos, in vec3 worldDir, in float dith
 		if (saturate(shadowProjPos) != shadowProjPos) continue;
 		ivec2 shadowTexel = ivec2(shadowProjPos * realShadowMapRes);
 	
-        float translucentShadow = step(shadowPosition.z, texelFetch(shadowtex0, shadowTexel, 0).x);
+        float shadowDepth0 = texelFetch(shadowtex0, shadowTexel, 0).x;
+        float translucentShadow = step(shadowPosition.z, shadowDepth0);
         vec3 sampleShadow = vec3(1.0);
 
 		if (translucentShadow < 1.0) {
-			sampleShadow = step(shadowPosition.z, vec3(texelFetch(shadowtex1, shadowTexel, 0)));
+			sampleShadow = vec3(step(shadowPosition.z, texelFetch(shadowtex1, shadowTexel, 0).x));
 
             if (sampleShadow.x != translucentShadow) {
-				float waterDepth = abs(texelFetch(shadowcolor1, shadowTexel, 0).w * 512.0 - 128.0 - shadowPosition.y - eyeAltitude);
+				#ifdef GI_ENABLED
+					float waterDepth = abs(texelFetch(shadowcolor1, shadowTexel, 0).w * 512.0 - 128.0 - shadowPosition.y - eyeAltitude);
+				#else
+					float waterDepth = max0((shadowPosition.z - shadowDepth0) * abs(shadowProjectionInverse[2].z) * 10.0 * max(abs(worldLightVector.y), 0.1));
+				#endif
 				if (waterDepth > 0.1) {
 					sampleShadow = sqr(cube(texelFetch(shadowcolor0, shadowTexel, 0).rgb));
 				} else {

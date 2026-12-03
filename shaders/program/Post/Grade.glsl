@@ -6,21 +6,34 @@
 //--// Internal Settings //---------------------------------------------------//
 
 /*
-	const int 	colortex0Format 			= RGBA16F;
+	const int 	colortex0Format 			= RGBA8;
 	const int 	colortex1Format 			= RGBA16F;
 	const int 	colortex2Format 			= RGBA16F;
 	const int 	colortex3Format 			= RGBA16;
 	const int 	colortex4Format 			= R11F_G11F_B10F;
-	const int 	colortex5Format 			= RGBA16F;
+	const int 	colortex5Format 			= R11F_G11F_B10F;
 	const int 	colortex6Format 			= RGB8;
 	const int 	colortex7Format 			= RGB8;
+	const int 	colortex8Format 			= RGBA16F;
+	const int 	colortex9Format 			= RGBA16F;
+	const int 	colortex10Format 			= R32F;
+	const int 	colortex11Format 			= RGBA16F;
+	const int 	colortex12Format 			= RG16F;
+	const int 	colortex13Format 			= RGBA16F;
+	const int 	colortex14Format 			= R11F_G11F_B10F;
+	const int 	colortex15Format 			= RGB8;
 
 	const bool	colortex0Clear				= false;
 	const bool	colortex1Clear				= false;
 	const bool	colortex2Clear				= false;
+	const bool	colortex3Clear				= false;
 	const bool	colortex4Clear				= false;
-	const bool  colortex5Clear				= false;
-	const bool 	colortex7Clear				= true;
+	const bool	colortex5Clear				= false;
+	const bool	colortex7Clear				= true;
+	const bool	colortex9Clear				= false;
+	const bool	colortex10Clear				= false;
+	const bool	colortex11Clear				= false;
+	const bool	colortex12Clear				= false;
 
 
 	const float shadowIntervalSize = 2.0;
@@ -31,8 +44,27 @@
 	const float wetnessHalflife = 180.0;
 	const float drynessHalflife = 60.0;
 
-	const bool 	shadowHardwareFiltering1 = true;
+	const bool 	shadowHardwareFiltering1 = false;
 */
+
+#ifndef GI_ENABLED
+/*
+	const bool	shadowcolor0Clear			= false;
+*/
+#endif
+
+#if !defined SPECULAR_MAP && !defined NORMAL_MAP
+/*
+	const int 	colortex3Format 			= RGB10_A2;
+	const int 	colortex6Format 			= RGBA8;
+*/
+#endif
+
+#if !defined SPECULAR_MAP && !defined MOTION_BLUR
+/*
+	const int 	colortex2Format 			= R11F_G11F_B10F;
+*/
+#endif
 
 #ifdef PARALLAX
 /*
@@ -67,9 +99,10 @@
 //----------------------------------------------------------------------------//
 
 
-out vec3 sceneColor;
+layout(location = 0) out vec3 sceneColor;
+layout(location = 1) out vec4 taaHistoryOut;
 
-/* DRAWBUFFERS:3 */
+/* RENDERTARGETS: 15,5 */
 
 in vec2 screenCoord;
 //flat in float exposure;
@@ -92,7 +125,7 @@ vec3 DualBlurUpSample(in sampler2D tex, in int lod) {
     float scale = exp2(-lod);
     vec2 coord = screenCoord * scale + CalculateTileOffset(lod - 1);
 
-    return textureBicubic(tex, coord).rgb;
+    return textureBicubic(tex, coord * renderUVScale).rgb;
 }
 
 void CalculateBloomFog(inout vec3 color, in ivec2 texel) {
@@ -140,7 +173,7 @@ void CalculateBloomFog(inout vec3 color, in ivec2 texel) {
 
 	float bloomAmount = BLOOM_AMOUNT * 0.15;
 
-	float exposure = texelFetch(colortex5, ivec2(0), 0).a;
+	float exposure = texelFetch(colortex10, ivec2(0, 0), 0).r;
 	bloomAmount /= fma(max(exposure, 1.0), 0.7, 0.3);
 
 	color += bloomData * bloomAmount;
@@ -222,15 +255,48 @@ vec3 Contrast(in vec3 color) {
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	ivec2 texel = ivec2(gl_FragCoord.xy);
+	vec4 taaSample = texelFetch(colortex5, texel, 0);
+	taaHistoryOut = taaSample;
+
 	#if DEBUG_PROBE == 23
-		sceneColor = vec3(texelFetch(colortex5, ivec2(0), 0).a * 0.05); // exposure/20 映射到 0..1
+		sceneColor = vec3(texelFetch(colortex10, ivec2(0, 0), 0).r * 0.05); // exposure/20 映射到 0..1
 		return;
 	#endif
-	ivec2 texel = ivec2(gl_FragCoord.xy);
+	float exposure = texelFetch(colortex10, ivec2(0, 0), 0).r;
+
 	#ifdef MOTION_BLUR
 		vec3 color = texelFetch(colortex2, texel, 0).rgb;
 	#else
-		vec3 color = texelFetch(colortex5, texel, 0).rgb;
+		vec3 color = taaSample.rgb;
+		#if RENDER_SCALE < 100 && defined CAS_ENABLED
+		{
+			// Run FidelityFX CAS at render-scale resolution in perceptual Reinhard-compressed space
+			// so HDR peaks (sun disc, torches, glowstone) never produce negative-weight black rings.
+			ivec2 maxTexel = ivec2(screenSize) - 1;
+			vec3 b = texelFetch(colortex5, clamp(texel + ivec2( 0, -1), ivec2(0), maxTexel), 0).rgb;
+			vec3 d = texelFetch(colortex5, clamp(texel + ivec2(-1,  0), ivec2(0), maxTexel), 0).rgb;
+			vec3 f = texelFetch(colortex5, clamp(texel + ivec2( 1,  0), ivec2(0), maxTexel), 0).rgb;
+			vec3 h = texelFetch(colortex5, clamp(texel + ivec2( 0,  1), ivec2(0), maxTexel), 0).rgb;
+			vec3 eE = max0(color * exposure); vec3 rE = eE / (1.0 + eE);
+			vec3 eB = max0(b     * exposure); vec3 rB = eB / (1.0 + eB);
+			vec3 eD = max0(d     * exposure); vec3 rD = eD / (1.0 + eD);
+			vec3 eF = max0(f     * exposure); vec3 rF = eF / (1.0 + eF);
+			vec3 eH = max0(h     * exposure); vec3 rH = eH / (1.0 + eH);
+			float lE = GetLuminance(rE);
+			float lB = GetLuminance(rB);
+			float lD = GetLuminance(rD);
+			float lF = GetLuminance(rF);
+			float lH = GetLuminance(rH);
+			float minL = min(lE, min(min(lB, lD), min(lF, lH)));
+			float maxL = max(lE, max(max(lB, lD), max(lF, lH)));
+			float sharpAmt = sqrt(max0(min(1.0 - maxL, minL)) / max(maxL, 1e-5));
+			float w = sharpAmt * mix(-0.125, -0.2, CAS_STRENGTH);
+			vec3 rSharp = clamp(((rB + rD + rF + rH) * w + rE) / (4.0 * w + 1.0), vec3(0.0), vec3(0.9999));
+			vec3 ratio = mix(vec3(1.0), clamp(rSharp / max(rE, vec3(1e-5)), vec3(0.65), vec3(1.5)), step(vec3(1e-5), rE));
+			color *= ratio;
+		}
+		#endif
 	#endif
 
 	#ifdef BLOOM_ENABLED
@@ -241,7 +307,7 @@ void main() {
 		color = PurkinjeShift(color);
 	#endif
 
-	color *= texelFetch(colortex5, ivec2(0), 0).a; // Exposure
+	color *= exposure; // Exposure
 
 	//color *= pow(vec3(1.0, 1.07, 1.25), vec3(1.1));
 	// color *= vec3(1.0, 1.07, 1.25);

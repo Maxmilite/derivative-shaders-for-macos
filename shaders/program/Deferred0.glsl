@@ -5,7 +5,7 @@
 layout(location = 0) out vec3 transmittanceOut;
 layout(location = 1) out vec3 colortex5Out;
 
-/* DRAWBUFFERS:45 */
+/* RENDERTARGETS: 14,13 */
 
 //in vec2 screenCoord;
 
@@ -72,15 +72,16 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 	//phases.z = MiePhaseClouds(LdotV, vec3(cloudForwardG, cloudBackwardG, 0.9) * 0.5, vec3(0.17, cloudBackwardWeight * 0.3, cloudPeakWeight * 0.2));
 	//phases.w = MiePhaseClouds(LdotV, vec3(cloudForwardG, cloudBackwardG, 0.9) * 0.3, vec3(0.08, cloudBackwardWeight * 0.15, cloudPeakWeight * 0.1));
 
-	vec3 planeOrigin = vec3(0.0, planetRadius + eyeAltitude, 0.0);
-    bool intersectsGround = RaySphereIntersection(planeOrigin, worldDir, planetRadius).y >= 0.0;
+	const float cloudPlanetRadius = 1200e3;
+	vec3 cloudOrigin = vec3(0.0, cloudPlanetRadius + eyeAltitude, 0.0);
+    bool intersectsGround = RaySphereIntersection(cloudOrigin, worldDir, cloudPlanetRadius).y >= 0.0;
 
 	#ifdef VOLUMETRIC_CLOUDS
 		if ((worldDir.y > 0.0 && eyeAltitude < cloudProperties.altitude)
 		|| (intersectsGround && eyeAltitude > cloudProperties.maxAltitude)) {
 
-			vec2 bottomIntersection = RaySphereIntersection(planeOrigin, worldDir, planetRadius + cloudProperties.altitude);
-			vec2 topIntersection = RaySphereIntersection(planeOrigin, worldDir, planetRadius + cloudProperties.maxAltitude);
+			vec2 bottomIntersection = RaySphereIntersection(cloudOrigin, worldDir, cloudPlanetRadius + cloudProperties.altitude);
+			vec2 topIntersection = RaySphereIntersection(cloudOrigin, worldDir, cloudPlanetRadius + cloudProperties.maxAltitude);
 
 			float startLength, endLength;
 			if (eyeAltitude > cloudProperties.maxAltitude) {
@@ -97,47 +98,39 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 
 			// The ray distance in range
 			float rayDist = bottomIntersection.y >= 0.0 && eyeAltitude > cloudProperties.altitude ? bottomIntersection.x : topIntersection.y;
-			//rayDist = min(rayDist, cloudProperties.altitude * 10.0);
 
 			startLength *= oneMinus(rayRange);
 			endLength = mix(endLength, rayDist, rayRange);
 
-			uint raySteps = CLOUD_CUMULUS_SAMPLES / 2;
-			raySteps = uint(mix(raySteps, uint(raySteps * 0.6), abs(worldDir.y))); // Steps Fade
+			uint raySteps = min(uint(CLOUD_CUMULUS_SAMPLES / 3), 10u);
+			raySteps = max(uint(mix(float(raySteps), float(raySteps) * 0.6, abs(worldDir.y))), 4u); // Steps Fade
 
-			float rayLength = clamp(endLength - startLength, 0.0, 2e4) * rcp(raySteps);
-			vec3 rayStep = rayLength * worldDir;
-            GetPlanetCurvePosition(rayStep);
-			vec3 rayPos = (startLength + rayLength * 0.5) * worldDir + cameraPosition;
-            GetPlanetCurvePosition(rayPos);
+			float rayLength = clamp(endLength - startLength, 0.0, 2.8e4) * rcp(raySteps);
+			float rayT = startLength + rayLength * 0.5;
+			float hitDist = endLength;
 
 			float noiseDetail = GetNoiseDetail(worldDir);
-			//float lightNoise = InterleavedGradientNoise();
-
-			//uint raySteps = max(uint(CLOUD_CUMULUS_SAMPLES - sqrt(dist) * 0.06), CLOUD_CUMULUS_SAMPLES / 2);
-			//uint raySteps = uint(CLOUD_CUMULUS_SAMPLES);
 
 			float scatteringSun = 0.0;
 			float scatteringSky = 0.0;
-
-			//float powderIntensity = saturate(CornetteShanksPhase(LdotV, 0.5));
-			//float powderIntensity = 0.8 * sqr(dot(worldDir, worldLightVector) * 0.5 + 0.5);
 			float transmittance = 1.0;
 
-			for (uint i = 0u; i < raySteps; ++i, rayPos += rayStep) {
+			for (uint i = 0u; i < raySteps; ++i, rayT += rayLength) {
 				if (transmittance < minTransmittance) break;
-				if (rayPos.y < cloudProperties.altitude || rayPos.y > cloudProperties.maxAltitude) continue;
+				if (rayT > cloudPlanetRadius + cloudProperties.maxAltitude) continue;
 
-				float dist = distance(rayPos, cameraPosition);
-				if (dist > planetRadius + cloudProperties.maxAltitude) continue;
+				vec3 relPos = rayT * worldDir;
+				float curvedY = length(relPos + cloudOrigin) - cloudPlanetRadius;
+				if (curvedY < cloudProperties.altitude || curvedY > cloudProperties.maxAltitude) continue;
 
-				float density = CloudVolumeDensity(cloudProperties, rayPos, 5u, mix(noiseDetail, 1.0, exp2(-dist * 0.001f)));
+				vec3 rayPos = vec3(relPos.x + cameraPosition.x, curvedY, relPos.z + cameraPosition.z);
+
+				float density = CloudVolumeDensity(cloudProperties, rayPos, 3u, mix(noiseDetail, 1.0, exp2(-rayT * 0.001f)));
 				if (density < 1e-4) continue;
+				if (hitDist >= endLength) hitDist = rayT;
 
 				float sunlightOD = CloudVolumeSunLightOD(cloudProperties, rayPos, 0.5);
 
-				//float powder = 1.0 - expf(-density * 32.0);
-				//powder = powder * oneMinus(powderIntensity) + powderIntensity;
 				float bounceEstimate = oneMinus(expf(-density * 36.0)) * 0.82;
 				bounceEstimate /= 1.0 - bounceEstimate;
 
@@ -145,10 +138,6 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 				sunlightEnergy += 		expf(-sunlightOD * 0.8) * phases.y;
 				sunlightEnergy += 		expf(-sunlightOD * 0.3) * phases.z;
 				sunlightEnergy += 		expf(-sunlightOD * 0.1) * phases.w;
-				// float sunlightEnergy = 	rcp(sunlightOD * 2.0 + 1.0) * phases.x;
-				// sunlightEnergy += 		rcp(sunlightOD * 0.9 + 1.0) * phases.y;
-				// sunlightEnergy += 		rcp(sunlightOD * 0.4 + 1.0) * phases.z;
-				// sunlightEnergy += 		rcp(sunlightOD * 0.2 + 1.0) * phases.w;
 
 				float skylightEnergy = CloudVolumeSkyLightOD(cloudProperties, rayPos, 0.5);
 				skylightEnergy = expf(-skylightEnergy) + expf(-skylightEnergy * 0.1) * 0.1;
@@ -172,17 +161,19 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 					scattering += sqr(scatteringSky) * vec3(0.0, 0.001, 0.0005) * auroraAmount;
 				#endif
 
-				rayPos -= cameraPosition;
+				float cloudDist = max(startLength, hitDist);
+				float horizonFade = eyeAltitude < cloudProperties.altitude ? smoothstep(0.0, 0.030, worldDir.y) : 1.0;
 				#ifdef FULL_AERIAL_PERSPECTIVE
 					vec3 airTransmittance;
-					vec3 aerialPerspective = 20.0 * GetSkyRadianceToPoint(atmosphereModel, rayPos, worldSunVector, airTransmittance);
+					vec3 aerialPerspective = 20.0 * GetSkyRadianceToPoint(atmosphereModel, cloudDist * worldDir, worldSunVector, airTransmittance);
 					scattering *= airTransmittance;
 					scattering += aerialPerspective * oneMinus(transmittance);
-					float atmosFade = expf(-length(rayPos) * (0.1 + 0.1 * wetness) * 1e-4);
+					float atmosFade = expf(-cloudDist * (0.12 + 0.14 * wetness) * 1e-4) * horizonFade;
 				#else
-					float atmosFade = expf(-length(rayPos) * (0.2 + 0.1 * wetness) * 1e-4);
+					float atmosFade = expf(-cloudDist * (0.14 + 0.15 * wetness) * 1e-4) * horizonFade;
 				#endif
-				scattering = scattering * atmosFade + skyRadiance * oneMinus(transmittance) * oneMinus(atmosFade);
+				scattering *= atmosFade;
+				transmittance = mix(1.0, transmittance, atmosFade);
 
 				cloudsData = vec4(scattering, transmittance);
 			}
@@ -190,14 +181,12 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 	#endif
 
 	#ifdef PLANAR_CLOUDS
-		//vec4 cloudsTemp = PlanarClouds(worldDir, dither, phases, transmittanceTemp);
-
-		if ((worldDir.y > 0.0 && eyeAltitude < CLOUD_PLANE_ALTITUDE)
-		|| (intersectsGround && eyeAltitude > CLOUD_PLANE_ALTITUDE)) {
-			vec2 intersection = RaySphereIntersection(planeOrigin, worldDir, planetRadius + CLOUD_PLANE_ALTITUDE);
+		if (cloudsData.a > minTransmittance && ((worldDir.y > 0.0 && eyeAltitude < CLOUD_PLANE_ALTITUDE)
+		|| (intersectsGround && eyeAltitude > CLOUD_PLANE_ALTITUDE))) {
+			vec2 intersection = RaySphereIntersection(cloudOrigin, worldDir, cloudPlanetRadius + CLOUD_PLANE_ALTITUDE);
 			float cloudDistance = eyeAltitude > CLOUD_PLANE_ALTITUDE ? intersection.x : intersection.y;
 
-			if (cloudDistance > 0.0 && cloudDistance < planetRadius + CLOUD_PLANE_ALTITUDE) {
+			if (cloudDistance > 0.0 && cloudDistance < cloudPlanetRadius + CLOUD_PLANE_ALTITUDE) {
 				vec3 cloudPos = worldDir * cloudDistance;
 
 				#ifdef FULL_AERIAL_PERSPECTIVE
@@ -207,6 +196,7 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 				cloudPos += cameraPosition;
 
 				vec4 cloudsTemp = vec4(0.0, 0.0, 0.0, 1.0);
+				float planarHorizonFade = eyeAltitude < CLOUD_PLANE_ALTITUDE ? smoothstep(0.0, 0.035, worldDir.y) : 1.0;
 
 				#ifdef CIRROCUMULUS_CLOUDS
 					#ifdef CLOUDS_WEATHER
@@ -217,12 +207,11 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 
 						if (sampleTemp.a > minTransmittance) {
 							#ifdef FULL_AERIAL_PERSPECTIVE
-								float atmosFade = expf(-cloudDistance * fma(0.025, wetness, 0.05) * 0.00015);
+								float atmosFade = expf(-cloudDistance * fma(0.025, wetness, 0.05) * 0.00015) * planarHorizonFade;
 								sampleTemp.rgb *= airTransmittance;
 								sampleTemp.rgb += aerialPerspective * sampleTemp.a;
 							#else
-								float atmosFade = expf(-cloudDistance * fma(0.05, wetness, 0.1) * 0.00015);
-							// 	sampleTemp.rgb += skyRadiance * sampleTemp.a * oneMinus(airTransmittance);
+								float atmosFade = expf(-cloudDistance * fma(0.04, wetness, 0.07) * 0.00015) * planarHorizonFade;
 							#endif
 							sampleTemp.rgb = sampleTemp.rgb * atmosFade + skyRadiance * sampleTemp.a * oneMinus(atmosFade);
 						}
@@ -240,12 +229,11 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 
 						if (sampleTemp.a > minTransmittance) {
 							#ifdef FULL_AERIAL_PERSPECTIVE
-								float atmosFade = expf(-cloudDistance * fma(0.025, wetness, 0.05) * 0.00015);
+								float atmosFade = expf(-cloudDistance * fma(0.025, wetness, 0.05) * 0.00015) * planarHorizonFade;
 								sampleTemp.rgb *= airTransmittance;
 								sampleTemp.rgb += aerialPerspective * sampleTemp.a;
 							#else
-								float atmosFade = expf(-cloudDistance * fma(0.05, wetness, 0.1) * 0.00015);
-							// 	sampleTemp.rgb += skyRadiance * sampleTemp.a * oneMinus(airTransmittance);
+								float atmosFade = expf(-cloudDistance * fma(0.04, wetness, 0.07) * 0.00015) * planarHorizonFade;
 							#endif
 							sampleTemp.rgb = sampleTemp.rgb * atmosFade + skyRadiance * sampleTemp.a * oneMinus(atmosFade);
 						}
@@ -317,16 +305,17 @@ void main() {
 			break;
 		#endif
 		}
-	} else if (gl_FragCoord.y < skyCaptureRes.y + 2.0) {
+	} else if (gl_FragCoord.y < float(skyCaptureRes.y)) {
 		// Raw sky map
 
-		vec3 worldDir = UnprojectSky(gl_FragCoord.xy * rcp(skyCaptureRes));
+		vec3 worldDir = UnprojectSky(gl_FragCoord.xy * rcp(vec2(skyCaptureRes)));
 		colortex5Out = GetSkyRadiance(atmosphereModel, worldDir, worldSunVector, transmittanceOut) * 20.0;
 	} else {
 		// Sky map with clouds
 
-		vec3 worldDir = UnprojectSky(gl_FragCoord.xy * rcp(skyCaptureRes) - vec2(0.0, 1.0));
+		vec3 worldDir = UnprojectSky((gl_FragCoord.xy - vec2(0.0, float(skyCaptureRes.y))) * rcp(vec2(skyCaptureRes)));
 		colortex5Out = RenderSkybox(worldDir, GetGlobalCloudProperties());
+		transmittanceOut = vec3(0.0);
 	}
 }
 
