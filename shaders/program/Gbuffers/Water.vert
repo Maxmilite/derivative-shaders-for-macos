@@ -2,6 +2,7 @@
 uniform vec3 cameraPosition;
 uniform mat4 gbufferModelViewInverse;
 uniform vec2 taaOffset;
+uniform vec2 renderUVScale;
 
 #ifndef MC_GL_VENDOR_INTEL
 	#define attribute in
@@ -56,6 +57,9 @@ void main() {
 
 	#ifdef TAA_ENABLED
 		gl_Position.xy += taaOffset * gl_Position.w;
+	#endif
+	#if RENDER_SCALE < 100
+		gl_Position.xy = gl_Position.xy * renderUVScale - (1.0 - renderUVScale) * gl_Position.w;
 	#endif
 
 	lightmap = clamp(gl_MultiTexCoord1.xy * (1.0 / 240.0), 0.0, 1.0);

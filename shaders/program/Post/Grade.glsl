@@ -11,7 +11,7 @@
 	const int 	colortex2Format 			= RGBA16F;
 	const int 	colortex3Format 			= RGBA16;
 	const int 	colortex4Format 			= R11F_G11F_B10F;
-	const int 	colortex5Format 			= RGBA16F;
+	const int 	colortex5Format 			= R11F_G11F_B10F;
 	const int 	colortex6Format 			= RGB8;
 	const int 	colortex7Format 			= RGB8;
 	const int 	colortex8Format 			= RGBA16F;
@@ -21,6 +21,7 @@
 	const int 	colortex12Format 			= RG16F;
 	const int 	colortex13Format 			= RGBA16F;
 	const int 	colortex14Format 			= R11F_G11F_B10F;
+	const int 	colortex15Format 			= RGB8;
 
 	const bool	colortex0Clear				= false;
 	const bool	colortex1Clear				= false;
@@ -49,6 +50,19 @@
 #ifndef GI_ENABLED
 /*
 	const bool	shadowcolor0Clear			= false;
+*/
+#endif
+
+#if !defined SPECULAR_MAP && !defined NORMAL_MAP
+/*
+	const int 	colortex3Format 			= RGB10_A2;
+	const int 	colortex6Format 			= RGBA8;
+*/
+#endif
+
+#if !defined SPECULAR_MAP && !defined MOTION_BLUR
+/*
+	const int 	colortex2Format 			= R11F_G11F_B10F;
 */
 #endif
 
@@ -88,7 +102,7 @@
 layout(location = 0) out vec3 sceneColor;
 layout(location = 1) out vec4 taaHistoryOut;
 
-/* RENDERTARGETS: 6,5 */
+/* RENDERTARGETS: 15,5 */
 
 in vec2 screenCoord;
 //flat in float exposure;
@@ -111,7 +125,7 @@ vec3 DualBlurUpSample(in sampler2D tex, in int lod) {
     float scale = exp2(-lod);
     vec2 coord = screenCoord * scale + CalculateTileOffset(lod - 1);
 
-    return textureBicubic(tex, coord).rgb;
+    return textureBicubic(tex, coord * renderUVScale).rgb;
 }
 
 void CalculateBloomFog(inout vec3 color, in ivec2 texel) {
@@ -249,10 +263,33 @@ void main() {
 		sceneColor = vec3(texelFetch(colortex10, ivec2(0, 0), 0).r * 0.05); // exposure/20 映射到 0..1
 		return;
 	#endif
+	float exposure = texelFetch(colortex10, ivec2(0, 0), 0).r;
+
 	#ifdef MOTION_BLUR
 		vec3 color = texelFetch(colortex2, texel, 0).rgb;
 	#else
 		vec3 color = taaSample.rgb;
+		#if RENDER_SCALE < 100 && defined CAS_ENABLED
+		{
+			// Run FidelityFX CAS at render-scale resolution (2.2x-4x fewer pixels than Final.glsl)
+			// so Final.glsl reduces to a single hardware bilinear upscale at native Retina resolution.
+			ivec2 maxTexel = ivec2(screenSize) - 1;
+			vec3 b = texelFetch(colortex5, clamp(texel + ivec2( 0, -1), ivec2(0), maxTexel), 0).rgb;
+			vec3 d = texelFetch(colortex5, clamp(texel + ivec2(-1,  0), ivec2(0), maxTexel), 0).rgb;
+			vec3 f = texelFetch(colortex5, clamp(texel + ivec2( 1,  0), ivec2(0), maxTexel), 0).rgb;
+			vec3 h = texelFetch(colortex5, clamp(texel + ivec2( 0,  1), ivec2(0), maxTexel), 0).rgb;
+			float lE = GetLuminance(color) * exposure; lE /= (1.0 + lE);
+			float lB = GetLuminance(b)     * exposure; lB /= (1.0 + lB);
+			float lD = GetLuminance(d)     * exposure; lD /= (1.0 + lD);
+			float lF = GetLuminance(f)     * exposure; lF /= (1.0 + lF);
+			float lH = GetLuminance(h)     * exposure; lH /= (1.0 + lH);
+			float minL = min(lE, min(min(lB, lD), min(lF, lH)));
+			float maxL = max(lE, max(max(lB, lD), max(lF, lH)));
+			float sharpAmt = sqrt(min(1.0 - maxL, minL) / max(maxL, 1e-5));
+			float w = sharpAmt * mix(-0.125, -0.2, CAS_STRENGTH);
+			color = max0(((b + d + f + h) * w + color) / (4.0 * w + 1.0));
+		}
+		#endif
 	#endif
 
 	#ifdef BLOOM_ENABLED
@@ -263,7 +300,7 @@ void main() {
 		color = PurkinjeShift(color);
 	#endif
 
-	color *= texelFetch(colortex10, ivec2(0, 0), 0).r; // Exposure
+	color *= exposure; // Exposure
 
 	//color *= pow(vec3(1.0, 1.07, 1.25), vec3(1.1));
 	// color *= vec3(1.0, 1.07, 1.25);

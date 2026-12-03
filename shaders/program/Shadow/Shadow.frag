@@ -50,7 +50,7 @@ uniform sampler2D tex;
 void main() {
 	if (isWater > 0.5) {
 	#ifdef WATER_CAUSTICS
-		vec3 wavesNormal = GetWavesNormalFast(minecraftPos.xz - minecraftPos.y);
+		vec3 wavesNormal = GetWavesNormalCaustics(minecraftPos.xz - minecraftPos.y);
 
 		vec3 normal = tbnMatrix * wavesNormal;
 

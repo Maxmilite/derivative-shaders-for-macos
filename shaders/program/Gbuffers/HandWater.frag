@@ -1,11 +1,16 @@
 
+#include "/lib/Head/Common.inc"
+
 layout(location = 0) out vec3 colortex7Out;
 layout(location = 1) out vec4 reflectionData;
 layout(location = 2) out vec4 colortex3Out;
 
-/* DRAWBUFFERS:723 */
-
-#include "/lib/Head/Common.inc"
+#ifdef COMPACT_GBUFFER3
+	layout(location = 3) out vec4 translucentAlbedoOut;
+	/* DRAWBUFFERS:7236 */
+#else
+	/* DRAWBUFFERS:723 */
+#endif
 
 uniform sampler2D tex;
 #ifdef MC_NORMAL_MAP
@@ -118,8 +123,13 @@ void main() {
 	colortex7Out.z = 16.1 / 255.0;
 
 	colortex3Out.xy = EncodeNormal(normalData);
-	colortex3Out.z = PackUnorm2x8(albedo.rg);
-	colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.zw = vec2(0.0);
+		translucentAlbedoOut = albedo;
+	#else
+		colortex3Out.z = PackUnorm2x8(albedo.rg);
+		colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#endif
 
 	reflectionData = CalculateSpecularReflections(normalData, cube(lightmap.g), viewPos.xyz);
 }

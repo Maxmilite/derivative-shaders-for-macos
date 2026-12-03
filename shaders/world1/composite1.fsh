@@ -25,6 +25,9 @@ in vec2 screenCoord;
 #include "/lib/Head/Functions.inc"
 
 #include "/lib/Surface/Refraction.glsl"
+#if !defined SPECULAR_MAP && !defined MOTION_BLUR
+	#include "/lib/Surface/BRDF.glsl"
+#endif
 
 #include "/lib/Surface/ReflectionFilter.glsl"
 
@@ -49,7 +52,11 @@ void main() {
 	if (depth < 1.0) {
 		if (materialMaskT.translucent) {
 			vec4 gbuffer3 = texelFetch(colortex3, texel, 0);
-			vec4 albedoT = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+			#ifdef COMPACT_GBUFFER3
+				vec4 albedoT = texelFetch(colortex6, texel, 0);
+			#else
+				vec4 albedoT = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+			#endif
 			vec3 normal = DecodeNormal(gbuffer3.xy);
 			float depthSoild = GetDepthSoild(texel);
 
@@ -91,10 +98,20 @@ void main() {
 			if (materialMaskT.ice) sceneData *= sqr(albedoT.rgb);
 
 			vec4 reflectionData = texelFetch(colortex2, texel, 0);
-			sceneData = sceneData * reflectionData.a + reflectionData.rgb;
+			#if !defined SPECULAR_MAP && !defined MOTION_BLUR
+				float reflNdotV = max(1e-6, dot(normal, -viewDir));
+				float reflSpec = (isEyeInWater == 1)
+					? FresnelDielectricN(reflNdotV, 1.0 / WATER_REFRACT_IOR)
+					: FresnelDielectricN(reflNdotV, materialMaskT.water ? WATER_REFRACT_IOR : GLASS_REFRACT_IOR);
+				sceneData = sceneData * oneMinus(reflSpec) + reflectionData.rgb;
+			#else
+				sceneData = sceneData * reflectionData.a + reflectionData.rgb;
+			#endif
 		} else {
 			sceneData = texelFetch(colortex4, texel, 0).rgb;
 
+			#ifdef MC_SPECULAR_MAP
+			if (depth >= GetDepthSoild(texel) - 1e-6) {
 			Material material = GetMaterialData(texelFetch(colortex0, texel, 0).xy);
 			if (material.hasReflections) {
 				vec4 reflectionData = texelFetch(colortex2, texel, 0);
@@ -112,6 +129,8 @@ void main() {
 					sceneData += reflectionData.rgb;
 				}
 			}
+			}
+			#endif
 		}
 	} else {
 		sceneData = texelFetch(colortex4, texel, 0).rgb;
@@ -121,7 +140,7 @@ void main() {
 
 	if (isEyeInWater == 1) UnderwaterFog(sceneData, materialMaskT, fogDist);
 
-	vec4 VFData = SpatialUpscale(colortex8, gl_FragCoord.xy, GetDepthLinear(depth));
+	vec4 VFData = (depth >= 1.0) ? texture(colortex8, screenCoord) : SpatialUpscale(colortex8, gl_FragCoord.xy, GetDepthLinear(depth));
 
 	sceneData *= VFData.a;
 	sceneData += VFData.rgb;

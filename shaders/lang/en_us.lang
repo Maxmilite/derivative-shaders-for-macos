@@ -14,7 +14,10 @@ value.Version.3=§b2.0.1
 
 #--# Profiles #----------------------------------------------------------------#
 
-#profile.Default=§bDefault
+profile.Default=§bDefault
+profile.LowPower=§aLow Power / High FPS
+profile.Film=§6Film
+profile.Survival=§eSurvival
 #profile.Low=Low
 #profile.Medium=§bMedium<Default>
 #profile.High=§6High
@@ -442,3 +445,7 @@ suffix.WHITE_BALANCE=K
 value.DEBUG_NORMAL.0=Off
 value.DEBUG_NORMAL.1=View Normal
 value.DEBUG_NORMAL.2=World Normal
+
+option.RENDER_SCALE=Render Scale
+suffix.RENDER_SCALE=%
+option.RENDER_SCALE.comment=§bInternal render scale percentage (67%/75% upscaled via Catmull-Rom + RCAS to native display with crisp native HUD)

@@ -16,11 +16,14 @@
 #include "/lib/Head/Functions.inc"
 #include "/lib/Post/DebugView.glsl"
 
+const ivec2 offsetCrossX[4] = ivec2[4](ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1), ivec2(1, 1));
+
 vec3 GetClosestFragment(in ivec2 texel, in float depth) {
+    ivec2 maxTexel = ivec2(screenSize) - 1;
     vec3 closestFragment = vec3(texel, depth);
 
-    for (uint i = 0u; i < 8u; ++i) {
-        ivec2 sampleTexel = offset3x3N[i] + texel;
+    for (uint i = 0u; i < 4u; ++i) {
+        ivec2 sampleTexel = clamp(offsetCrossX[i] + texel, ivec2(0), maxTexel);
         float sampleDepth = texelFetch(depthtex0, sampleTexel, 0).x;
         closestFragment = sampleDepth < closestFragment.z ? vec3(sampleTexel, sampleDepth) : closestFragment;
     }
@@ -31,10 +34,11 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 
 #if defined DISTANT_HORIZONS
     vec3 GetClosestFragmentDH(in ivec2 texel, in float depth) {
+        ivec2 maxTexel = ivec2(screenSize) - 1;
         vec3 closestFragment = vec3(texel, depth);
 
-        for (uint i = 0u; i < 8u; ++i) {
-            ivec2 sampleTexel = offset3x3N[i] + texel;
+        for (uint i = 0u; i < 4u; ++i) {
+            ivec2 sampleTexel = clamp(offsetCrossX[i] + texel, ivec2(0), maxTexel);
             float sampleDepth = texelFetch(dhDepthTex0, sampleTexel, 0).x;
             closestFragment = sampleDepth < closestFragment.z ? vec3(sampleTexel, sampleDepth) : closestFragment;
         }
@@ -104,9 +108,17 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 
 		vec2 w12 = w1 + w2;
 
-		vec2 tc0 = screenPixelSize * (centerPosition - 1.0);
-		vec2 tc3 = screenPixelSize * (centerPosition + 2.0);
-		vec2 tc12 = screenPixelSize * (centerPosition + w2 / w12);
+		#ifdef MOTION_BLUR
+			vec2 uvPx = screenPixelSize * renderUVScale;
+			vec2 uvMax = renderUVScale - 0.5 * uvPx;
+		#else
+			vec2 uvPx = screenPixelSize;
+			vec2 uvMax = vec2(1.0) - 0.5 * uvPx;
+		#endif
+		vec2 uvMin = 0.5 * uvPx;
+		vec2 tc0  = clamp(uvPx * (centerPosition - 1.0), uvMin, uvMax);
+		vec2 tc3  = clamp(uvPx * (centerPosition + 2.0), uvMin, uvMax);
+		vec2 tc12 = clamp(uvPx * (centerPosition + w2 / w12), uvMin, uvMax);
 
 		float l0 = w12.x * w0.y;
 		float l1 = w0.x  * w12.y;
@@ -124,27 +136,24 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 	}
 
     vec3 TemporalReprojection(in vec2 coord, in vec2 previousCoord) {
-        ivec2 texel = ivec2(coord * screenSize);
+        ivec2 maxTexel = ivec2(screenSize) - 1;
+        ivec2 texel = clamp(ivec2(coord * screenSize), ivec2(0), maxTexel);
 
         vec3 currentSample = texelFetch(colortex4, texel, 0).rgb;
         if (saturate(previousCoord) != previousCoord) return currentSample;
 
-        #define SampleColor(offset) RGBtoYCoCgR(texelFetch(colortex4, texel + offset, 0).rgb);
+        #define SampleColor(offset) RGBtoYCoCgR(texelFetch(colortex4, clamp(texel + offset, ivec2(0), maxTexel), 0).rgb);
 
         vec3 col0 = RGBtoYCoCgR(currentSample);
 
-        vec3 col1 = SampleColor(ivec2(-1,  1));
-        vec3 col2 = SampleColor(ivec2( 0,  1));
-        vec3 col3 = SampleColor(ivec2( 1,  1));
-        vec3 col4 = SampleColor(ivec2(-1,  0));
-        vec3 col5 = SampleColor(ivec2( 1,  0));
-        vec3 col6 = SampleColor(ivec2(-1, -1));
-        vec3 col7 = SampleColor(ivec2( 0, -1));
-        vec3 col8 = SampleColor(ivec2( 1, -1));
+        vec3 col1 = SampleColor(ivec2( 0,  1));
+        vec3 col2 = SampleColor(ivec2(-1,  0));
+        vec3 col3 = SampleColor(ivec2( 1,  0));
+        vec3 col4 = SampleColor(ivec2( 0, -1));
 
-        // Variance clip
-        vec3 clipAvg = (col0 + col1 + col2 + col3 + col4 + col5 + col6 + col7 + col8) * rcp(9.0);
-        vec3 sqrVar = (col0 * col0 + col1 * col1 + col2 * col2 + col3 * col3 + col4 * col4 + col5 * col5 + col6 * col6 + col7 * col7 + col8 * col8) * rcp(9.0);
+        // 5-tap cross variance clip
+        vec3 clipAvg = (col0 + col1 + col2 + col3 + col4) * 0.2;
+        vec3 sqrVar = (col0 * col0 + col1 * col1 + col2 * col2 + col3 * col3 + col4 * col4) * 0.2;
 
         vec3 variance = sqrt(abs(sqrVar - clipAvg * clipAvg));
         vec3 clipMin = clipAvg - variance * 1.25;
@@ -153,7 +162,12 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
         #ifdef TAA_SHARPEN
             vec3 previousSample = textureCatmullRomFast(colortex5, previousCoord, TAA_SHARPNESS).rgb;
         #else
-            vec3 previousSample = texture(colortex5, previousCoord).rgb;
+            #ifdef MOTION_BLUR
+                vec2 fullPx = screenPixelSize * renderUVScale;
+                vec3 previousSample = texture(colortex5, clamp(previousCoord * renderUVScale, 0.5 * fullPx, renderUVScale - 0.5 * fullPx)).rgb;
+            #else
+                vec3 previousSample = texture(colortex5, previousCoord).rgb;
+            #endif
         #endif
 
         previousSample = RGBtoYCoCgR(previousSample);

@@ -10,6 +10,7 @@ out vec3 bloomTiles;
 uniform sampler2D colortex5;
 
 uniform vec2 screenPixelSize;
+uniform vec2 renderUVScale;
 
 #include "/Settings.glsl"
 
@@ -47,7 +48,11 @@ vec3 DualBlurDownSample(in int lod) {
 			float weight = clamp(1.0 - length(vec2(x, y)) * 0.25, 0.0, 1.0);
 			      weight *= weight;
 
-			bloomTile += textureLod(colortex5, coord + vec2(x, y) * texelOffset, lod).rgb * weight;
+			#ifdef MOTION_BLUR
+				bloomTile += textureLod(colortex5, (coord + vec2(x, y) * texelOffset) * renderUVScale, lod).rgb * weight;
+			#else
+				bloomTile += textureLod(colortex5, coord + vec2(x, y) * texelOffset, lod).rgb * weight;
+			#endif
 			sumWeight += weight;
 		}
 	}

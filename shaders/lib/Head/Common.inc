@@ -304,4 +304,15 @@ vec4 textureBicubicLod(in sampler2D tex, in vec2 coord, in int lod) {
     return mix(mix(sample3, sample2, sx), mix(sample1, sample0, sx), sy);
 }
 
+#if !defined SPECULAR_MAP && !defined NORMAL_MAP
+	#define COMPACT_GBUFFER3
+	float PackCompactSSS(in float sss) {
+		return sss > 0.85 ? 1.0 : (sss > 0.55 ? 0.67 : (sss > 0.2 ? 0.34 : 0.0));
+	}
+	vec4 UnpackCompactSpec(in vec2 zw) {
+		float sss = zw.y > 0.85 ? (254.0 / 255.0) : (zw.y > 0.5 ? 0.7 : (zw.y > 0.16 ? 0.45 : 0.0));
+		return vec4(zw.x, zw.x * 0.04, 0.0, sss);
+	}
+#endif
+
 #endif // INCLUDE_COMMON

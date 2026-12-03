@@ -61,18 +61,26 @@ uniform bool worldTimeChanged;
 #if defined IS_OVERWORLD
 	#if defined DISTANT_HORIZONS
 		float depthMax4x4Cloud(in vec2 coord) {
-			vec4 d0 = textureGather(dhDepthTex0, coord + vec2( 2.0,  2.0) * screenPixelSize);
-			vec4 d1 = textureGather(dhDepthTex0, coord + vec2(-2.0,  2.0) * screenPixelSize);
-			vec4 d2 = textureGather(dhDepthTex0, coord + vec2( 2.0, -2.0) * screenPixelSize);
-			vec4 d3 = textureGather(dhDepthTex0, coord + vec2(-2.0, -2.0) * screenPixelSize);
+			vec2 fullPx = screenPixelSize * renderUVScale;
+			vec2 lo = fullPx;
+			vec2 hi = renderUVScale - fullPx;
+			vec2 c = coord * renderUVScale;
+			vec4 d0 = textureGather(dhDepthTex0, clamp(c + vec2( 2.0,  2.0) * fullPx, lo, hi));
+			vec4 d1 = textureGather(dhDepthTex0, clamp(c + vec2(-2.0,  2.0) * fullPx, lo, hi));
+			vec4 d2 = textureGather(dhDepthTex0, clamp(c + vec2( 2.0, -2.0) * fullPx, lo, hi));
+			vec4 d3 = textureGather(dhDepthTex0, clamp(c + vec2(-2.0, -2.0) * fullPx, lo, hi));
 			return max(max(maxOf(d0), maxOf(d1)), max(maxOf(d2), maxOf(d3)));
 		}
 	#else
 		float depthMax4x4Cloud(in vec2 coord) {
-			vec4 d0 = textureGather(depthtex0, coord + vec2( 2.0,  2.0) * screenPixelSize);
-			vec4 d1 = textureGather(depthtex0, coord + vec2(-2.0,  2.0) * screenPixelSize);
-			vec4 d2 = textureGather(depthtex0, coord + vec2( 2.0, -2.0) * screenPixelSize);
-			vec4 d3 = textureGather(depthtex0, coord + vec2(-2.0, -2.0) * screenPixelSize);
+			vec2 fullPx = screenPixelSize * renderUVScale;
+			vec2 lo = fullPx;
+			vec2 hi = renderUVScale - fullPx;
+			vec2 c = coord * renderUVScale;
+			vec4 d0 = textureGather(depthtex0, clamp(c + vec2( 2.0,  2.0) * fullPx, lo, hi));
+			vec4 d1 = textureGather(depthtex0, clamp(c + vec2(-2.0,  2.0) * fullPx, lo, hi));
+			vec4 d2 = textureGather(depthtex0, clamp(c + vec2( 2.0, -2.0) * fullPx, lo, hi));
+			vec4 d3 = textureGather(depthtex0, clamp(c + vec2(-2.0, -2.0) * fullPx, lo, hi));
 			return max(max(maxOf(d0), maxOf(d1)), max(maxOf(d2), maxOf(d3)));
 		}
 	#endif
@@ -165,11 +173,16 @@ void main() {
 	#endif
 
 	#if defined IS_OVERWORLD
+		ivec2 halfSize = textureSize(colortex1, 0);
+		// Exact half-res texel center UV: prevents -0.25 texel reprojection drift and velocity penalty
+		// when stationary, allowing temporal accumulation to reach full blendWeight (~0.975).
+		vec2 cloudCoord = (vec2(halfTexel) + 0.5) / vec2(halfSize);
+
 		float centerDepth = GetDepth(fullTexel);
 		#if defined DISTANT_HORIZONS
-			float maxSkyDepth = min(centerDepth, depthMax4x4Cloud(fullCoord));
+			float maxSkyDepth = min(centerDepth, depthMax4x4Cloud(cloudCoord));
 		#else
-			float maxSkyDepth = depthMax4x4Cloud(fullCoord);
+			float maxSkyDepth = depthMax4x4Cloud(cloudCoord);
 		#endif
 
 		// Early-out interior terrain pixels (~65% of screen): no cloud reprojection needed
@@ -179,38 +192,54 @@ void main() {
 			return;
 		}
 
-		ivec2 halfSize = textureSize(colortex1, 0);
-
 		#if defined DISTANT_HORIZONS
-			vec2 previousCoord = ReprojectDH(vec3(fullCoord, 1.0)).xy;
+			vec2 previousCoord = ReprojectDH(vec3(cloudCoord, 1.0)).xy;
 		#else
-			vec2 previousCoord = Reproject(vec3(fullCoord, 1.0)).xy;
+			vec2 previousCoord = Reproject(vec3(cloudCoord, 1.0)).xy;
 		#endif
 
-		vec2 historyData = texture(colortex12, previousCoord).xy;
+		ivec2 prevHalfTexel = clamp(ivec2(previousCoord * vec2(halfSize)), ivec2(0), halfSize - 1);
+		vec2 prevMeta = texelFetch(colortex12, prevHalfTexel, 0).xy;
 
+		// Only treat pixels whose previous history was interior terrain (prevMeta.x < 0.5) as disoccluded
 		bool disoccluded = saturate(previousCoord) != previousCoord
-			|| (centerDepth >= 1.0 && historyData.y > 1e-6)
+			|| prevMeta.x < 0.5
 			|| worldTimeChanged;
 
 		if (disoccluded) {
 			cloudMetaOut = vec2(1.0, 1.0 - centerDepth);
 			#if TEMPORAL_UPSCALING == 2
-				skyboxData = texelFetch(colortex8, clamp(halfTexel, ivec2(0), halfSize - 1), 0);
+				// 5-tap sky-aware cross filter on colortex8 suppresses single-frame noise on disoccluded edges
+				ivec2 cTex = clamp(halfTexel, ivec2(0), halfSize - 1);
+				vec4 acc = texelFetch(colortex8, cTex, 0) * 2.0;
+				float wSum = 2.0;
+				const ivec2 cross4[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+				ivec2 maxFull = ivec2(screenSize) - 1;
+				for (int k = 0; k < 4; ++k) {
+					ivec2 nTex = clamp(cTex + cross4[k], ivec2(0), halfSize - 1);
+					ivec2 nFull = clamp(nTex * 2, ivec2(0), maxFull);
+					if (GetDepth(nFull) >= 1.0) {
+						acc += texelFetch(colortex8, nTex, 0);
+						wSum += 1.0;
+					}
+				}
+				skyboxData = acc / wSum;
 			#else
 				vec2 halfPixelSize = 1.0 / vec2(halfSize);
 				float scale = 2.0 / float(TEMPORAL_UPSCALING);
-				skyboxData = texture(colortex8, min(fullCoord * scale, vec2(scale) - halfPixelSize));
+				skyboxData = texture(colortex8, min(cloudCoord * scale, vec2(scale) - halfPixelSize));
 			#endif
 		} else {
-			float frameIdx = min(1.0 + historyData.x, MAX_BLENDED_FRAMES + 16.0);
+			float frameIdx = min(1.0 + prevMeta.x, MAX_BLENDED_FRAMES + 16.0);
 			cloudMetaOut = vec2(frameIdx, 1.0 - centerDepth);
 
 			int cloudsRenderFactor = TEMPORAL_UPSCALING * TEMPORAL_UPSCALING;
 			ivec2 offset = checkerboardOffset[frameCounter % cloudsRenderFactor];
 
-			float cameraMovement = expf(-16.0 * distance(cameraPosition, previousCameraPosition));
-			float clampedFrames = min(historyData.x, MAX_BLENDED_FRAMES);
+			// Clouds are kilometers away (minimal walking parallax): keep high temporal weight while moving/panning
+			// so edges never collapse back into raw single-frame raymarch noise, while still resetting on teleports.
+			float cameraMovement = expf(-0.35 * distance(cameraPosition, previousCameraPosition));
+			float clampedFrames = min(prevMeta.x, MAX_BLENDED_FRAMES);
 			#if TEMPORAL_UPSCALING == 2
 				float blendWeight = 1.0 - rcp(max(clampedFrames, 1.0));
 			#else
@@ -219,8 +248,7 @@ void main() {
 			blendWeight *= mix(1.0, cameraMovement, blendWeight);
 			vec2 pixelVelocity = 1.0 - abs(fract(previousCoord * vec2(halfSize)) * 2.0 - 1.0);
 			float velFactor = sqrt(pixelVelocity.x * pixelVelocity.y);
-			blendWeight *= velFactor * 0.75 + 0.25;
-			blendWeight *= mix(1.0, velFactor, blendWeight);
+			blendWeight *= velFactor * 0.12 + 0.88;
 
 			// 1-tap hardware bilinear history read (replaces 9-tap Catmull-Rom)
 			vec4 prevData = clamp16F(texture(colortex1, previousCoord));

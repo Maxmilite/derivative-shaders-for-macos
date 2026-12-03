@@ -49,7 +49,7 @@ float CalculateFogDensity(in vec3 rayPosition, in float darkEnd, in vec3 fogWind
 	return saturate(falloff * noise * 40.0 - 8.0 + darkEnd) * 0.2;
 }
 
-const int shadowMapResolution = 2048;  // Shadowmap resolution [1024 2048 4096 8192 16384 32768]
+const int shadowMapResolution = 1024;  // Shadowmap resolution [1024 1536 2048 4096 8192 16384 32768]
 const float realShadowMapRes = shadowMapResolution * MC_SHADOW_QUALITY;
 
 vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither) {	

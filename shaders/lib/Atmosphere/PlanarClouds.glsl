@@ -21,14 +21,13 @@
 
     	float localCoverage = texture(noisetex, position * 2e-3 + 0.15).x;
 
-		float goldenAngle = TAU / (PHI1 + 1.0);
-		mat2 goldenRotate = mat2(cos(goldenAngle), -sin(goldenAngle), sin(goldenAngle), cos(goldenAngle));
+		const mat2 goldenRotate = mat2(-0.73736888, -0.67549029, 0.67549029, -0.73736888);
 
 		float amplitude = 0.5;
 		float noise = GetCloudsNoise(position);
-		for (uint i = 1u; i < 6u; ++i, amplitude *= 0.43) {
+		for (uint i = 1u; i < 4u; ++i, amplitude *= 0.43) {
 			position = goldenRotate * 3.2 * (position - wind.xz);
-			noise += GetCloudsNoise(position * (1.0 + vec2(-0.35, 0.05) * sqrt(i))) * amplitude;
+			noise += GetCloudsNoise(position * (1.0 + vec2(-0.35, 0.05) * sqrt(float(i)))) * amplitude;
 		}
 
         noise -= saturate(localCoverage * 4.0 - 1.6);
@@ -138,8 +137,8 @@
 
 		float baseCoverage = curve(texture(noisetex, position * 0.08).z * 0.7 + 0.1);
 		baseCoverage *= max0(1.07 - texture(noisetex, position * 0.003).y * 1.4);
-		//localCoverage = remap(0.32, 0.7, localCoverage)/* + wetness * 0.4*/;
-		//if (baseCoverage < 0.1) return 0.0;
+		float covScale = clamp((baseCoverage + CLOUD_PLANE1_COVERY - 0.6) * 0.9, 0.0, 0.14);
+		if (covScale < 1e-5) return 0.0;
 
 		vec2 curl = texture(noisetex, position * 0.05).xy * 0.04;
 		curl += texture(noisetex, position * 0.1).xy * 0.02;
@@ -155,7 +154,7 @@
 			noise -= cloudDynamicWeather.x;
 		#endif
 
-		noise *= clamp((baseCoverage + CLOUD_PLANE1_COVERY - 0.6) * 0.9, 0.0, 0.14);
+		noise *= covScale;
     	if (noise < 1e-6) return 0.0;
 		//noise += PC_COVERY - 0.7;
 		position.x += noise * 0.2;
@@ -181,7 +180,7 @@
 
 		float opticalDepth = 0.0;
 
-		for (uint i = 0u; i < 3u; ++i, rayPos += rayStep.xy) {
+		for (uint i = 0u; i < 2u; ++i, rayPos += rayStep.xy) {
 			rayStep *= 2.0;
 
 			float density = CloudPlanarDensity(rayPos + rayStep.xy * lightNoise);
@@ -216,7 +215,7 @@
 		rayLength = 1e2;
 		rayStep = vec3(worldDir.xz, 1.0) * rayLength;
 
-		for (uint i = 0u; i < 2u; ++i, worldPos += rayStep.xy) {
+		for (uint i = 0u; i < 1u; ++i, worldPos += rayStep.xy) {
 			rayStep *= 2.0;
 
 			float density = CloudPlanarDensity(worldPos + rayStep.xy * lightNoise);

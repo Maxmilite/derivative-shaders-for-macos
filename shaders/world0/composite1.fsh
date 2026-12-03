@@ -31,6 +31,9 @@ flat in vec3 skyIlluminance;
 #include "/lib/Head/Functions.inc"
 
 #include "/lib/Surface/Refraction.glsl"
+#if !defined SPECULAR_MAP && !defined MOTION_BLUR
+	#include "/lib/Surface/BRDF.glsl"
+#endif
 
 #include "/lib/Surface/ReflectionFilter.glsl"
 
@@ -78,7 +81,11 @@ void main() {
 	if (depth < 1.0) {
 		if (materialMaskT.translucent) {
 			vec4 gbuffer3 = texelFetch(colortex3, texel, 0);
-			vec4 albedoT = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+			#ifdef COMPACT_GBUFFER3
+				vec4 albedoT = texelFetch(colortex6, texel, 0);
+			#else
+				vec4 albedoT = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+			#endif
 			vec3 normal = DecodeNormal(gbuffer3.xy);
 			float depthSoild = GetDepthSoild(texel);
 
@@ -134,10 +141,22 @@ void main() {
 			if (materialMaskT.ice) sceneData *= sqr(albedoT.rgb);
 
 			vec4 reflectionData = texelFetch(colortex2, texel, 0);
-			sceneData = sceneData * reflectionData.a + reflectionData.rgb;
+			#if !defined SPECULAR_MAP && !defined MOTION_BLUR
+				float reflNdotV = max(1e-6, dot(normal, -viewDir));
+				float reflSpec = (isEyeInWater == 1)
+					? FresnelDielectricN(reflNdotV, 1.0 / WATER_REFRACT_IOR)
+					: FresnelDielectricN(reflNdotV, materialMaskT.water ? WATER_REFRACT_IOR : GLASS_REFRACT_IOR);
+				sceneData = sceneData * oneMinus(reflSpec) + reflectionData.rgb;
+			#else
+				sceneData = sceneData * reflectionData.a + reflectionData.rgb;
+			#endif
 		} else {
 			sceneData = texelFetch(colortex4, texel, 0).rgb;
 
+			#ifndef MC_SPECULAR_MAP
+			if (wetnessCustom > 1e-2) {
+			#endif
+			if (depth >= GetDepthSoild(texel) - 1e-6) {
 			Material material = GetMaterialData(texelFetch(colortex0, texel, 0).xy);
 			if (material.hasReflections) {
 				vec4 reflectionData = texelFetch(colortex2, texel, 0);
@@ -155,6 +174,10 @@ void main() {
 					sceneData += reflectionData.rgb;
 				}
 			}
+			}
+			#ifndef MC_SPECULAR_MAP
+			}
+			#endif
 		}
 	} else {
 		sceneData = texelFetch(colortex4, texel, 0).rgb;
@@ -223,16 +246,27 @@ void main() {
 	}
 
 	#if defined VOLUMETRIC_FOG || defined VOLUMETRIC_LIGHT || defined UW_VOLUMETRIC_LIGHT
-		#if defined DISTANT_HORIZONS
-			vec4 VFData;
-			if (dhRange) VFData = SpatialUpscaleDH(colortex8, gl_FragCoord.xy, GetDepthLinearDH(depth));
-			else VFData = SpatialUpscale(colortex8, gl_FragCoord.xy, GetDepthLinear(depth));
+		vec4 VFData = vec4(0.0, 0.0, 0.0, 1.0);
+		#if defined VOLUMETRIC_FOG || defined VOLUMETRIC_LIGHT
+			bool hasVF = isEyeInWater == 1 || eyeSkylightFix > 1e-5;
 		#else
-			vec4 VFData = SpatialUpscale(colortex8, gl_FragCoord.xy, GetDepthLinear(depth));
+			bool hasVF = isEyeInWater == 1;
 		#endif
-
-		sceneData *= VFData.a;
-		sceneData += VFData.rgb;
+		if (hasVF) {
+			if (depth >= 1.0) {
+				// Sky has no depth edges: 1-tap hardware bilinear replaces 4-tap depth-aware upscale
+				VFData = texture(colortex8, screenCoord);
+			} else {
+				#if defined DISTANT_HORIZONS
+					if (dhRange) VFData = SpatialUpscaleDH(colortex8, gl_FragCoord.xy, GetDepthLinearDH(depth));
+					else VFData = SpatialUpscale(colortex8, gl_FragCoord.xy, GetDepthLinear(depth));
+				#else
+					VFData = SpatialUpscale(colortex8, gl_FragCoord.xy, GetDepthLinear(depth));
+				#endif
+			}
+			sceneData *= VFData.a;
+			sceneData += VFData.rgb;
+		}
 
 		#ifdef BLOOMY_FOG
 			fogTransmittance = VFData.a;

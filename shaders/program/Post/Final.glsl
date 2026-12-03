@@ -19,7 +19,7 @@ out vec3 finalData;
 #define minOf(a, b, c, d, e, f, g, h, i) min(a, min(b, min(c, min(d, min(e, min(f, min(g, min(h, i))))))))
 #define maxOf(a, b, c, d, e, f, g, h, i) max(a, max(b, max(c, max(d, max(e, max(f, max(g, max(h, i))))))))
 
-#define SampleColor(texel) texelFetch(colortex6, texel, 0).rgb
+#define SampleColor(texel) texelFetch(colortex15, texel, 0).rgb
 
 // Contrast Adaptive Sharpening (CAS)
 // Reference: Lou Kramer, FidelityFX CAS, AMD Developer Day 2019,
@@ -52,12 +52,12 @@ vec3 CASFilter(in ivec2 texel) {
 
 //----------------------------------------------------------------------------//
 
-//approximation from SMAA presentation from siggraph 2016
+// 5-tap anti-ringing Catmull-Rom + integrated zero-extra-tap RCAS upscaler
 vec3 textureCatmullRomFast(in sampler2D tex, in vec2 position, const float sharpness) {
-	//vec2 screenSize = textureSize(sampler, 0);
-	//vec2 screenPixelSize = 1.0 / screenSize;
+	vec2 fullPx = screenPixelSize * renderUVScale;
+	vec2 minUV = 0.5 * fullPx;
+	vec2 maxUV = renderUVScale - 0.5 * fullPx;
 
-	//vec2 position = screenSize * coord;
 	vec2 centerPosition = floor(position - 0.5) + 0.5;
 	vec2 f = position - centerPosition;
 	vec2 f2 = f * f;
@@ -70,9 +70,9 @@ vec3 textureCatmullRomFast(in sampler2D tex, in vec2 position, const float sharp
 
 	vec2 w12 = w1 + w2;
 
-	vec2 tc0 = screenPixelSize * (centerPosition - 1.0);
-	vec2 tc3 = screenPixelSize * (centerPosition + 2.0);
-	vec2 tc12 = screenPixelSize * (centerPosition + w2 / w12);
+	vec2 tc0  = clamp(fullPx * (centerPosition - 1.0), minUV, maxUV);
+	vec2 tc3  = clamp(fullPx * (centerPosition + 2.0), minUV, maxUV);
+	vec2 tc12 = clamp(fullPx * (centerPosition + w2 / w12), minUV, maxUV);
 
 	float l0 = w12.x * w0.y;
 	float l1 = w0.x  * w12.y;
@@ -80,13 +80,26 @@ vec3 textureCatmullRomFast(in sampler2D tex, in vec2 position, const float sharp
 	float l3 = w3.x  * w12.y;
 	float l4 = w12.x * w3.y;
 
-	vec3 color =  texture(tex, vec2(tc12.x, tc0.y )).rgb * l0
-				+ texture(tex, vec2(tc0.x,  tc12.y)).rgb * l1
-				+ texture(tex, vec2(tc12.x, tc12.y)).rgb * l2
-				+ texture(tex, vec2(tc3.x,  tc12.y)).rgb * l3
-				+ texture(tex, vec2(tc12.x, tc3.y )).rgb * l4;
+	vec3 c0 = texture(tex, vec2(tc12.x, tc0.y )).rgb;
+	vec3 c1 = texture(tex, vec2(tc0.x,  tc12.y)).rgb;
+	vec3 c2 = texture(tex, vec2(tc12.x, tc12.y)).rgb;
+	vec3 c3 = texture(tex, vec2(tc3.x,  tc12.y)).rgb;
+	vec3 c4 = texture(tex, vec2(tc12.x, tc3.y )).rgb;
 
-	return color / (l0 + l1 + l2 + l3 + l4);
+	vec3 color = (c0 * l0 + c1 * l1 + c2 * l2 + c3 * l3 + c4 * l4) / (l0 + l1 + l2 + l3 + l4);
+
+	// Anti-ringing clamp prevents dark/bright halos on high-contrast block edges
+	vec3 minC = min(c2, min(min(c0, c1), min(c3, c4)));
+	vec3 maxC = max(c2, max(max(c0, c1), max(c3, c4)));
+	color = clamp(color, minC, maxC);
+
+	#ifdef CAS_ENABLED
+		vec3 sharpAmt = sqrt(min(1.0 - maxC, minC) / max(maxC, vec3(1e-5)));
+		vec3 w = sharpAmt * mix(-0.125, -0.2, CAS_STRENGTH);
+		color = ((c0 + c1 + c3 + c4) * w + color) / (4.0 * w + 1.0);
+	#endif
+
+	return saturate(color);
 }
 
 //----// MAIN //----------------------------------------------------------------------------------//
@@ -106,7 +119,7 @@ void main() {
 		#elif DEBUG_IN_COMPOSITE
 			finalData = texelFetch(colortex4, texel, 0).rgb; // composite 写进 c4
 		#elif DEBUG_IN_GRADE
-			finalData = texelFetch(colortex6, texel, 0).rgb; // Grade 写进 c6
+			finalData = texelFetch(colortex15, texel, 0).rgb; // Grade 写进 c15
 		#elif DEBUG_IN_TEMPORAL
 			finalData = texelFetch(colortex5, texel, 0).rgb; // Temporal 写进 c5
 		#else
@@ -115,10 +128,37 @@ void main() {
 		return;
 	#endif
 
-	if (abs(MC_RENDER_QUALITY - 1.0) < 1e-2) {
-    	finalData = CASFilter(texel);
-	}else{
-		finalData = textureCatmullRomFast(colortex6, texel * MC_RENDER_QUALITY, 0.6);
-	}
+	#if RENDER_SCALE < 100
+		vec2 uv = gl_FragCoord.xy / fullScreenSize;
+		#ifdef MOTION_BLUR
+			vec2 fullPx = screenPixelSize * renderUVScale;
+			vec2 sampleUV = clamp(uv * renderUVScale, 0.5 * fullPx, renderUVScale - 0.5 * fullPx);
+			vec3 center = texture(colortex15, sampleUV).rgb;
+			#ifdef CAS_ENABLED
+				ivec2 maxSrc = ivec2(screenSize) - 1;
+				ivec2 srcTexel = clamp(ivec2(gl_FragCoord.xy * renderUVScale), ivec2(0), maxSrc);
+				vec3 b = texelFetch(colortex15, clamp(srcTexel + ivec2( 0, -1), ivec2(0), maxSrc), 0).rgb;
+				vec3 d = texelFetch(colortex15, clamp(srcTexel + ivec2(-1,  0), ivec2(0), maxSrc), 0).rgb;
+				vec3 f = texelFetch(colortex15, clamp(srcTexel + ivec2( 1,  0), ivec2(0), maxSrc), 0).rgb;
+				vec3 h = texelFetch(colortex15, clamp(srcTexel + ivec2( 0,  1), ivec2(0), maxSrc), 0).rgb;
+				vec3 minC = min(center, min(min(b, d), min(f, h)));
+				vec3 maxC = max(center, max(max(b, d), max(f, h)));
+				vec3 sharpAmt = sqrt(min(1.0 - maxC, minC) / max(maxC, vec3(1e-5)));
+				vec3 w = sharpAmt * mix(-0.125, -0.2, CAS_STRENGTH);
+				finalData = saturate(((b + d + f + h) * w + center) / (4.0 * w + 1.0));
+			#else
+				finalData = center;
+			#endif
+		#else
+			// CAS already applied at render-scale resolution in Grade.glsl; single hardware bilinear upscale!
+			finalData = texture(colortex15, uv).rgb;
+		#endif
+	#else
+		if (abs(MC_RENDER_QUALITY - 1.0) < 1e-2) {
+			finalData = CASFilter(texel);
+		} else {
+			finalData = textureCatmullRomFast(colortex15, gl_FragCoord.xy * MC_RENDER_QUALITY, 0.65);
+		}
+	#endif
 	finalData += (bayer16(gl_FragCoord.xy) - 0.5) * rcp(255.0);
 }

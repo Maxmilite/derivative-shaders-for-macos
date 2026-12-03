@@ -180,6 +180,9 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define BLUR_SAMPLES 1 // [1 2 3 4 5 6]
 #define BLOOM_AMOUNT 1.0 // [0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 3.0 4.0 5.0 7.0 10.0 15.0 20.0]
 //#define BLOOMY_FOG
+#ifndef BLOOM_ENABLED
+	#undef BLOOMY_FOG
+#endif
 
 //#define MOTION_BLUR // Motion blur. Makes motion look blurry.
 #define MOTION_BLUR_SAMPLES 6 // [3 4 5 6 7 8 10 12 14 16 18 20 24]
@@ -196,6 +199,7 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define AUTO_EXPOSURE_BIAS 0.0 // [-2.0 -1.9 -1.8 -1.7 -1.6 -1.5 -1.4 -1.3 -1.2 -1.1 -1.0 -0.9 -0.8 -0.7 -0.6 -0.5 -0.4 -0.3 -0.2 -0.1 0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0]
 #define MANUAL_EXPOSURE_VALUE 12.0 // [0.1 0.3 0.5 1.0 1.5 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 12.0 14.0 16.0 18.0 20.0 25.0 30.0 40.0 50.0]
 
+#define RENDER_SCALE 60 // Internal render resolution percent (upscaled via Catmull-Rom + RCAS to native display) [50 60 67 75 85 100]
 #define CAS_ENABLED // Sharpens the final image (contrast-adaptive sharpening)
 #define CAS_STRENGTH 0.3 // [0.0 0.01 0.02 0.03 0.04 0.05 0.06 0.07 0.08 0.09 0.1 0.15 0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
 

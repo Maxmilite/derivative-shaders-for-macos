@@ -129,6 +129,9 @@ vec4 CalculateSpecularReflections(/*inout vec3 color, */in vec3 normal, in vec3 
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	#ifndef MC_SPECULAR_MAP
+		if (wetnessCustom <= 1e-2) discard;
+	#endif
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 
 	//vec3 gbuffer3 = texelFetch(colortex3, texel, 0).rgb;

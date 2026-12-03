@@ -36,27 +36,34 @@ void main() {
 	cloudHistoryForward = texelFetch(colortex1, halfTexel, 0);
 	cloudMetaForward = texelFetch(colortex12, halfTexel, 0).xy;
 
-	ivec2 fullTexel = clamp(halfTexel * 2, ivec2(0), ivec2(screenSize) - 1);
-	vec2 fullCoord = (vec2(fullTexel) + 0.5) * screenPixelSize;
-	float depth = GetDepth(fullTexel);
-
-	vec3 viewPos = ScreenToViewSpaceRaw(vec3(fullCoord, depth));
-
-	#if defined DISTANT_HORIZONS
-		if (depth >= 1.0) viewPos = ScreenToViewSpaceRawDH(vec3(fullCoord, GetDepthDH(fullTexel)));
-	#endif
-
-	vec3 worldPos = mat3(gbufferModelViewInverse) * viewPos;
-	vec3 worldDir = normalize(worldPos);
-
 	fogData = vec4(0.0, 0.0, 0.0, 1.0);
-	float dither = R1(frameCounter, texelFetch(noisetex, fullTexel & 255, 0).a);
 
-	#if defined VOLUMETRIC_FOG || defined VOLUMETRIC_LIGHT
-		if (isEyeInWater == 0) fogData = CalculateVolumetricFog(worldPos, worldDir, dither);
-	#endif
+	#if defined VOLUMETRIC_FOG || defined VOLUMETRIC_LIGHT || defined UW_VOLUMETRIC_LIGHT
+		#if !defined VOLUMETRIC_FOG && !defined VOLUMETRIC_LIGHT
+			if (isEyeInWater != 1) return;
+		#endif
 
-	#ifdef UW_VOLUMETRIC_LIGHT
-		if (isEyeInWater == 1) fogData.rgb = UnderwaterVolumetricLight(worldPos, worldDir, dither);
+		ivec2 fullTexel = clamp(halfTexel * 2, ivec2(0), ivec2(screenSize) - 1);
+		vec2 fullCoord = (vec2(fullTexel) + 0.5) * screenPixelSize;
+		float depth = GetDepth(fullTexel);
+
+		vec3 viewPos = ScreenToViewSpaceRaw(vec3(fullCoord, depth));
+
+		#if defined DISTANT_HORIZONS
+			if (depth >= 1.0) viewPos = ScreenToViewSpaceRawDH(vec3(fullCoord, GetDepthDH(fullTexel)));
+		#endif
+
+		vec3 worldPos = mat3(gbufferModelViewInverse) * viewPos;
+		vec3 worldDir = normalize(worldPos);
+
+		float dither = R1(frameCounter, texelFetch(noisetex, fullTexel & 255, 0).a);
+
+		#if defined VOLUMETRIC_FOG || defined VOLUMETRIC_LIGHT
+			if (isEyeInWater == 0) fogData = CalculateVolumetricFog(worldPos, worldDir, dither);
+		#endif
+
+		#ifdef UW_VOLUMETRIC_LIGHT
+			if (isEyeInWater == 1) fogData.rgb = UnderwaterVolumetricLight(worldPos, worldDir, dither);
+		#endif
 	#endif
 }

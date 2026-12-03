@@ -46,6 +46,7 @@ uniform mat4 gbufferModelViewInverse;
 
 uniform vec2 screenSize;
 uniform vec2 screenPixelSize;
+uniform vec2 renderUVScale;
 
 //----// FUNCTIONS //-----------------------------------------------------------------------------//
 
@@ -73,10 +74,14 @@ vec3 ScreenToViewSpaceRaw(in vec3 screenPos) {
 
 #if defined DISTANT_HORIZONS
 	float depthMax4x4DH(in vec2 coord) {
-		vec4 depthSamples0 = textureGather(dhDepthTex0, coord + vec2( 2.0,  2.0) * screenPixelSize);
-		vec4 depthSamples1 = textureGather(dhDepthTex0, coord + vec2(-2.0,  2.0) * screenPixelSize);
-		vec4 depthSamples2 = textureGather(dhDepthTex0, coord + vec2( 2.0, -2.0) * screenPixelSize);
-		vec4 depthSamples3 = textureGather(dhDepthTex0, coord + vec2(-2.0, -2.0) * screenPixelSize);
+		vec2 fullPx = screenPixelSize * renderUVScale;
+		vec2 lo = fullPx;
+		vec2 hi = renderUVScale - fullPx;
+		vec2 c = coord * renderUVScale;
+		vec4 depthSamples0 = textureGather(dhDepthTex0, clamp(c + vec2( 2.0,  2.0) * fullPx, lo, hi));
+		vec4 depthSamples1 = textureGather(dhDepthTex0, clamp(c + vec2(-2.0,  2.0) * fullPx, lo, hi));
+		vec4 depthSamples2 = textureGather(dhDepthTex0, clamp(c + vec2( 2.0, -2.0) * fullPx, lo, hi));
+		vec4 depthSamples3 = textureGather(dhDepthTex0, clamp(c + vec2(-2.0, -2.0) * fullPx, lo, hi));
 
 		return max(
 			max(maxOf(depthSamples0), maxOf(depthSamples1)),
@@ -85,10 +90,14 @@ vec3 ScreenToViewSpaceRaw(in vec3 screenPos) {
 	}
 #else
 	float depthMax4x4(in vec2 coord) {
-		vec4 depthSamples0 = textureGather(depthtex0, coord + vec2( 2.0,  2.0) * screenPixelSize);
-		vec4 depthSamples1 = textureGather(depthtex0, coord + vec2(-2.0,  2.0) * screenPixelSize);
-		vec4 depthSamples2 = textureGather(depthtex0, coord + vec2( 2.0, -2.0) * screenPixelSize);
-		vec4 depthSamples3 = textureGather(depthtex0, coord + vec2(-2.0, -2.0) * screenPixelSize);
+		vec2 fullPx = screenPixelSize * renderUVScale;
+		vec2 lo = fullPx;
+		vec2 hi = renderUVScale - fullPx;
+		vec2 c = coord * renderUVScale;
+		vec4 depthSamples0 = textureGather(depthtex0, clamp(c + vec2( 2.0,  2.0) * fullPx, lo, hi));
+		vec4 depthSamples1 = textureGather(depthtex0, clamp(c + vec2(-2.0,  2.0) * fullPx, lo, hi));
+		vec4 depthSamples2 = textureGather(depthtex0, clamp(c + vec2( 2.0, -2.0) * fullPx, lo, hi));
+		vec4 depthSamples3 = textureGather(depthtex0, clamp(c + vec2(-2.0, -2.0) * fullPx, lo, hi));
 
 		return max(
 			max(maxOf(depthSamples0), maxOf(depthSamples1)),

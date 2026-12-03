@@ -146,8 +146,7 @@ uniform sampler2D shadowcolor0;
 void main() {
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 
-	vec3 albedoRaw = texelFetch(colortex6, texel, 0).rgb;
-	vec3 albedo = SRGBtoLinear(albedoRaw);
+
 
 	float depth = GetDepthFix(texel);
 
@@ -181,7 +180,10 @@ void main() {
 		vec3 transmittance = texture(colortex14, skyCaptureCoord).rgb;
 		if (maxOf(transmittance) > 1e-4) {
 			vec3 sunmoon = RenderSun(worldDir, worldSunVector);
-			sunmoon += albedo * 2.0 * step(0.06, albedo.g) * (0.2 + nightVision);
+			if (worldSunVector.y < 0.05) {
+				vec3 moonAlbedo = SRGBtoLinear(texelFetch(colortex6, texel, 0).rgb);
+				sunmoon += moonAlbedo * 2.0 * step(0.06, moonAlbedo.g) * (0.2 + nightVision);
+			}
 
 			#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
 				sunmoon *= cloudData.a;
@@ -204,6 +206,8 @@ void main() {
 		specularData = vec2(1.0, 0.0);
 	} else {
 		sceneData = vec3(0.0);
+		vec3 albedoRaw = texelFetch(colortex6, texel, 0).rgb;
+		vec3 albedo = SRGBtoLinear(albedoRaw);
 
 		vec4 gbuffer3 = texelFetch(colortex3, texel, 0);
 		//int materialIDT = int(texelFetch(colortex1, texel, 0).b * 255.0);
@@ -217,7 +221,11 @@ void main() {
 		vec3 normal = DecodeNormal(gbuffer3.xy);
 		vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
 
-		vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#ifdef COMPACT_GBUFFER3
+			vec4 specTex = UnpackCompactSpec(gbuffer3.zw);
+		#else
+			vec4 specTex = vec4(UnpackUnorm2x8(gbuffer3.z), UnpackUnorm2x8(gbuffer3.w));
+		#endif
 		Material material = GetMaterialData(specTex);
 		specTex.x = sqr(oneMinus(specTex.x) * oneMinus(wetnessCustom * 0.3));
 		specularData = specTex.xy;
@@ -279,12 +287,14 @@ void main() {
 		vec3 shadowProjPos = vec3(0.0);
 		vec2 blockerSearch = vec2(0.0);
 		float blockerCount = 0.0;
+		float deepBlockerCount = 0.0;
 		bool hasColoredBlocker = false;
 
 		if (needShadowLookup) {
-			vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL));
+			float resBiasScale = clamp(2048.0 / realShadowMapRes, 1.0, 2.0);
+			vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL)) * resBiasScale;
 			shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);
-			blockerSearch = BlockerSearch(shadowProjPos, dither, blockerCount, hasColoredBlocker);
+			blockerSearch = BlockerSearch(shadowProjPos, dither, blockerCount, deepBlockerCount, hasColoredBlocker);
 		}
 
 		if (sssAmount > 1e-4) {
@@ -299,7 +309,7 @@ void main() {
 		if (needDirectShadow) {
 			if (distanceFade >= 1.0 || blockerCount < 0.5) {
 				shadow = vec3(1.0);
-			} else if (blockerCount >= 8.5 && !hasColoredBlocker) {
+			} else if (deepBlockerCount >= 6.5 && !hasColoredBlocker) {
 				shadow = vec3(distanceFade);
 			} else {
 				float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
@@ -311,9 +321,9 @@ void main() {
 				#ifdef SCREEN_SPACE_SHADOWS
 					#if defined DISTANT_HORIZONS
 						if (dhRange) shadow *= ScreenSpaceShadowDH(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
-						else if (opaqueDepth < 64.0) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
+						else if (opaqueDepth < 24.0 && NdotL > 0.04) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 					#else
-						if (opaqueDepth < 64.0) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
+						if (opaqueDepth < 24.0 && NdotL > 0.04) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 					#endif
 				#endif
 				diffuse *= DiffuseHammon(LdotV, NdotV, NdotL, NdotH, material.roughness, albedo);

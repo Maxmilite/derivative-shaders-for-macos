@@ -15,6 +15,7 @@ value.Version.3=§b2.0.1
 #--# Profiles #----------------------------------------------------------------#
 
 profile.Default=§b默认
+profile.LowPower=§a低功耗/高帧率
 profile.Film=§6电影
 profile.Survival=§e生存
 #profile.Low=低
@@ -448,3 +449,7 @@ suffix.WHITE_BALANCE=K
 value.DEBUG_NORMAL.0=关
 value.DEBUG_NORMAL.1=View Normal
 value.DEBUG_NORMAL.2=World Normal
+
+option.RENDER_SCALE=渲染缩放
+suffix.RENDER_SCALE=%
+option.RENDER_SCALE.comment=§b内部渲染分辨率百分比（100%为原生，67%/75%通过 Catmull-Rom + RCAS 升采样至原生 Retina 并保持 UI 清晰）

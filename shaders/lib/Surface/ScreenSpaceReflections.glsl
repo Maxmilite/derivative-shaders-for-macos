@@ -1,11 +1,11 @@
 
 #include "/lib/Surface/BRDF.glsl"
 
-#define RAYTRACE_SAMPLES 16 // [4 8 12 16 24 32 48 64 128 256 512]
+#define RAYTRACE_SAMPLES 12 // [4 8 12 16 24 32 48 64 128 256 512]
 //#define REAL_SKY_REFLECTION
 
 #define RAYTRACE_REFINEMENT // Improves ray trace quality by refining the rays with minimal performance overhead.
-#define RAYTRACE_REFINEMENT_STEPS 6 // [2 3 4 5 6 7 8 9 10 12 14 16 18 20 22 24 26 28 30 32]
+#define RAYTRACE_REFINEMENT_STEPS 3 // [2 3 4 5 6 7 8 9 10 12 14 16 18 20 22 24 26 28 30 32]
 
 bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
     float maxLength = 1.0 / steps;

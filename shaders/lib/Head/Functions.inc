@@ -49,7 +49,7 @@ vec3 ScreenToViewSpace(in vec3 screenPos) {
 #endif
 
 vec3 ScreenToViewSpace(in vec2 coord) {
-	vec3 NDCPos = vec3(coord, texture(depthtex0, coord).x) * 2.0 - 1.0;
+	vec3 NDCPos = vec3(coord, texture(depthtex0, coord * renderUVScale).x) * 2.0 - 1.0;
 	#ifdef TAA_ENABLED
 		NDCPos.xy -= taaOffset;
 	#endif
@@ -61,7 +61,7 @@ vec3 ScreenToViewSpace(in vec2 coord) {
 
 #if defined DISTANT_HORIZONS
 	vec3 ScreenToViewSpaceDH(in vec2 coord) {
-		vec3 NDCPos = vec3(coord, texture(dhDepthTex0, coord).x) * 2.0 - 1.0;
+		vec3 NDCPos = vec3(coord, texture(dhDepthTex0, coord * renderUVScale).x) * 2.0 - 1.0;
 		#ifdef TAA_ENABLED
 			NDCPos.xy -= taaOffset;
 		#endif
@@ -141,7 +141,7 @@ float GetDepthScreen(in float depthLinear) {
 #define GetDepthSoild(texel) texelFetch(depthtex1, texel, 0).x
 
 float GetDepthFix(in vec2 coord) {
-	float depth = texture(depthtex0, coord).x;
+	float depth = texture(depthtex0, coord * renderUVScale).x;
 	return depth + 0.38 * step(depth, 0.56);
 }
 
@@ -159,7 +159,7 @@ float GetDepthLinear(in float depth) {
 }
 
 vec3 GetNormals(in vec2 coord) {
-	return DecodeNormal(texture(colortex3, coord).xy);
+	return DecodeNormal(texture(colortex3, coord * renderUVScale).xy);
 }
 
 vec3 GetNormals(in ivec2 texel) {

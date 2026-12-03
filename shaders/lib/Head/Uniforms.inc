@@ -15,6 +15,7 @@ uniform sampler2D colortex11;
 uniform sampler2D colortex12;
 uniform sampler2D colortex13;
 uniform sampler2D colortex14;
+uniform sampler2D colortex15;
 
 uniform sampler2D depthtex0;
 uniform sampler2D depthtex1;
@@ -72,8 +73,10 @@ uniform mat4 shadowProjection;
 uniform mat4 shadowProjectionInverse;
 uniform mat4 shadowModelView;
 
+uniform vec2 fullScreenSize;
 uniform vec2 screenPixelSize;
 uniform vec2 screenSize;
+uniform vec2 renderUVScale;
 uniform vec2 taaOffset;
 
 #if defined DISTANT_HORIZONS

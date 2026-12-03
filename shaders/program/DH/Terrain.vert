@@ -1,5 +1,6 @@
 
 uniform vec2 taaOffset;
+uniform vec2 renderUVScale;
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 dhProjection;
 
@@ -29,6 +30,9 @@ void main() {
 
 	#ifdef TAA_ENABLED
 		gl_Position.xy += taaOffset * gl_Position.w;
+	#endif
+	#if RENDER_SCALE < 100
+		gl_Position.xy = gl_Position.xy * renderUVScale - (1.0 - renderUVScale) * gl_Position.w;
 	#endif
 
 	materialIDs = 0u;

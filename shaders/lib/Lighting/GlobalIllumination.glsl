@@ -3,7 +3,7 @@ uniform sampler2D shadowtex1;
 uniform sampler2D shadowcolor0;
 uniform sampler2D shadowcolor1;
 
-const int shadowMapResolution = 2048;  // Shadowmap resolution [1024 2048 4096 8192 16384 32768]
+const int shadowMapResolution = 1024;  // Shadowmap resolution [1024 1536 2048 4096 8192 16384 32768]
 
 //----------------------------------------------------------------------------//
 

@@ -1,11 +1,16 @@
 
+#include "/lib/Head/Common.inc"
+
 layout(location = 0) out vec3 colortex7Out;
 layout(location = 1) out vec4 reflectionData;
 layout(location = 2) out vec4 colortex3Out;
 
-/* DRAWBUFFERS:723 */
-
-#include "/lib/Head/Common.inc"
+#ifdef COMPACT_GBUFFER3
+	layout(location = 3) out vec4 translucentAlbedoOut;
+	/* DRAWBUFFERS:7236 */
+#else
+	/* DRAWBUFFERS:723 */
+#endif
 
 uniform sampler2D tex;
 #ifdef MC_NORMAL_MAP
@@ -43,14 +48,14 @@ vec2 GetWaterParallaxCoord(in vec3 position, in vec3 tangentViewVector) {
 	float lodScale = WaterLodScale(basePos);
 
 	vec3 stepSize = tangentViewVector * vec3(vec2(0.1 * WATER_WAVE_HEIGHT), 1.0);
-	stepSize *= 0.08 / max(abs(stepSize.z), 1e-4);
+	stepSize *= 0.16 / max(abs(stepSize.z), 1e-4);
 
 	vec3 prevPos = vec3(basePos, 1.0);
 	float prevHeight = WaterHeightFast(prevPos.xy, lodScale);
 	vec3 samplePos = prevPos + stepSize;
 	float sampleHeight = WaterHeightFast(samplePos.xy, lodScale);
 
-	for (uint i = 0u; sampleHeight < samplePos.z && i < 12u; ++i) {
+	for (uint i = 0u; sampleHeight < samplePos.z && i < 6u; ++i) {
 		prevPos = samplePos;
 		prevHeight = sampleHeight;
 		samplePos += stepSize;
@@ -267,8 +272,13 @@ void main() {
 	colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
 
 	colortex3Out.xy = EncodeNormal(normalData);
-	colortex3Out.z = PackUnorm2x8(albedo.rg);
-	colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#ifdef COMPACT_GBUFFER3
+		colortex3Out.zw = vec2(0.0);
+		translucentAlbedoOut = albedo;
+	#else
+		colortex3Out.z = PackUnorm2x8(albedo.rg);
+		colortex3Out.w = PackUnorm2x8(albedo.ba);
+	#endif
 
 	reflectionData = CalculateSpecularReflections(normalData, cube(lightmap.g), viewPos.xyz);
 }
