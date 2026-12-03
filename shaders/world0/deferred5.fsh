@@ -11,6 +11,7 @@ in vec2 screenCoord;
 flat in vec3 directIlluminance;
 flat in vec3 skyIlluminance;
 flat in vec3 blocklightColor;
+flat in vec3 viewLightVector;
 
 flat in vec4 skySHR;
 flat in vec4 skySHG;
@@ -21,7 +22,9 @@ flat in vec4 skySHB;
 uniform sampler2D shadowtex1; // macOS 移植: 原为 sampler2DShadow（硬件 PCF 在此驱动恒返回 0）
 uniform sampler2D shadowtex0;
 uniform sampler2D shadowcolor0;
-uniform sampler2D shadowcolor1;
+#ifdef GI_ENABLED
+	uniform sampler2D shadowcolor1;
+#endif
 
 #include "/lib/Head/Common.inc"
 #include "/lib/Head/Uniforms.inc"
@@ -43,28 +46,28 @@ uniform sampler2D shadowcolor1;
 
 #ifdef GI_ENABLED
 	vec4 SpatialFilter(in vec3 normal, in float dist, in float NdotV) {
-		ivec2 texel = ivec2(gl_FragCoord.xy) / 2;
+		ivec2 halfSize = textureSize(colortex9, 0);
+		ivec2 texel = clamp(ivec2(gl_FragCoord.xy) / 2, ivec2(0), halfSize - 1);
 
 		float sumWeight = 0.1;
-		vec4 light = texelFetch(colortex0, texel, 0) * sumWeight;
+		vec4 light = texelFetch(colortex9, texel, 0) * sumWeight;
 
 		for (uint i = 0u; i < 16u; ++i) {
 			ivec2 offset = offset4x4[i];
 			ivec2 sampleTexel = texel + offset * 2;
-			if (clamp(sampleTexel, ivec2(1), ivec2(screenSize * 0.5) - 1) != sampleTexel) continue;
+			if (clamp(sampleTexel, ivec2(1), halfSize - 1) != sampleTexel) continue;
 
-			vec4 prevData = texelFetch(colortex0, sampleTexel + ivec2(viewWidth * 0.5, 0), 0);
+			vec4 prevData = texelFetch(colortex11, sampleTexel, 0);
 
 			float weight = exp2(-dotSelf(offset) * 0.1);
 			weight *= exp2(-distance(prevData.w, dist) * 4.0 * NdotV); // Dist
 			weight *= pow16(max0(dot(prevData.xyz, normal))); // Normal
 
-			light += texelFetch(colortex0, sampleTexel, 0) * weight;
+			light += texelFetch(colortex9, sampleTexel, 0) * weight;
 			sumWeight += weight;
 		}
 
 		light /= max(1e-6, sumWeight);
-		//light.rgb = SRGBtoLinear(light.rgb);
 
 		return light;
 	}
@@ -168,15 +171,14 @@ void main() {
 	if (depth >= 1.0 && materialID != 36) {
 		// Sky & Clouds
 		vec2 skyCaptureCoord = ProjectSky(worldDir);
-		sceneData = textureBicubic(colortex5, skyCaptureCoord).rgb;
+		sceneData = texture(colortex13, skyCaptureCoord).rgb;
 		#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
-			// vec4 cloudData = textureBicubic(colortex1, screenCoord);
-			vec4 cloudData = texelFetch(colortex1, texel, 0);
+			vec4 cloudData = texture(colortex1, screenCoord);
 			sceneData = sceneData * cloudData.a + cloudData.rgb;
 		#endif
 
 		// Sun & Moon
-		vec3 transmittance = texture(colortex4, skyCaptureCoord).rgb;
+		vec3 transmittance = texture(colortex14, skyCaptureCoord).rgb;
 		if (maxOf(transmittance) > 1e-4) {
 			vec3 sunmoon = RenderSun(worldDir, worldSunVector);
 			sunmoon += albedo * 2.0 * step(0.06, albedo.g) * (0.2 + nightVision);
@@ -188,9 +190,8 @@ void main() {
 			sceneData += sunmoon * transmittance;
 		}
 
-		// macOS 移植: 星空原本和日月一起被上面的 transmittance 门控，夜间该透过率恒为 0，
-		// 于是整段（含 RenderStars）被跳过，夜空纯黑。星星与太阳透过率无关，单独叠加。
-		{
+		// Skip procedural stars & Blackbody math during daytime (invisible against bright sky)
+		if (worldSunVector.y < 0.15) {
 			vec3 stars = RenderStars(worldDir);
 
 			#if defined PLANAR_CLOUDS || defined VOLUMETRIC_CLOUDS
@@ -260,14 +261,7 @@ void main() {
 
 		//float sssDepth;
 
-		float distortFactor;
-		vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL));
-
-		vec3 shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);	
-
 		float distanceFade = saturate(pow16(rcp(shadowDistance * shadowDistance) * dotSelf(worldPos)));
-
-		vec2 blockerSearch = BlockerSearch(shadowProjPos, dither);
 
 		if (materialID == 35 || materialID == 36) specTex.ba += 0.2;
 
@@ -277,6 +271,22 @@ void main() {
 		#else
 			float sssAmount = oneMinus(distanceFade) * remap(64.0 / 255.0, 1.0, specTex.a) * SUBSERFACE_SCATTERING_STRENTGH;
 		#endif
+
+		bool needDirectShadow = (NdotL > 1e-3 && mcLightmap.g > 1e-5);
+		bool needShadowLookup = (distanceFade < 1.0) && (needDirectShadow || sssAmount > 1e-4);
+
+		float distortFactor = 1.0;
+		vec3 shadowProjPos = vec3(0.0);
+		vec2 blockerSearch = vec2(0.0);
+		float blockerCount = 0.0;
+		bool hasColoredBlocker = false;
+
+		if (needShadowLookup) {
+			vec3 normalOffset = worldNormal * (dotSelf(worldPos) * 4e-5 + 2e-2) * (2.0 - saturate(NdotL));
+			shadowProjPos = WorldPosToShadowProjPosBias(worldPos + normalOffset, distortFactor);
+			blockerSearch = BlockerSearch(shadowProjPos, dither, blockerCount, hasColoredBlocker);
+		}
+
 		if (sssAmount > 1e-4) {
 			vec3 subsurfaceScattering = CalculateSubsurfaceScattering(albedo, sssAmount, blockerSearch.y, LdotV);
 			subsurfaceScattering *= eyeSkylightFix;
@@ -286,18 +296,24 @@ void main() {
 
 		vec3 shadow = vec3(0.0);
 		vec3 specular = vec3(0.0);
-		if (NdotL > 1e-3) {
-			float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
-			if (distanceFade < 1.0) shadow = PercentageCloserFilter(shadowProjPos, dither, penumbraScale);
-			shadow = mix(shadow, vec3(1.0), distanceFade);
+		if (needDirectShadow) {
+			if (distanceFade >= 1.0 || blockerCount < 0.5) {
+				shadow = vec3(1.0);
+			} else if (blockerCount >= 8.5 && !hasColoredBlocker) {
+				shadow = vec3(distanceFade);
+			} else {
+				float penumbraScale = max(blockerSearch.x / distortFactor, 2.0 / realShadowMapRes);
+				shadow = PercentageCloserFilter(shadowProjPos, dither, penumbraScale, hasColoredBlocker);
+				shadow = mix(shadow, vec3(1.0), distanceFade);
+			}
 
 			if (maxOf(shadow) > 1e-6) {
 				#ifdef SCREEN_SPACE_SHADOWS
 					#if defined DISTANT_HORIZONS
-						if (dhRange) shadow *= ScreenSpaceShadowDH(viewPos, vec3(screenCoord, depth), dither, sssAmount);		
-						else shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), dither, sssAmount);
+						if (dhRange) shadow *= ScreenSpaceShadowDH(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
+						else if (opaqueDepth < 64.0) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 					#else
-						shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), dither, sssAmount);
+						if (opaqueDepth < 64.0) shadow *= ScreenSpaceShadow(viewPos, vec3(screenCoord, depth), viewLightVector, dither, sssAmount);
 					#endif
 				#endif
 				diffuse *= DiffuseHammon(LdotV, NdotV, NdotL, NdotH, material.roughness, albedo);
@@ -343,7 +359,7 @@ void main() {
 			vec4 indirectData = SpatialFilter(normal, opaqueDepth, NdotV);
 			float ao = indirectData.a;
 		#elif defined SSAO_ENABLED
-			float ao = texelFetch(colortex0, texel / 2, 0).a;
+			float ao = texelFetch(colortex9, texel / 2, 0).a;
 		#else
 			float ao = 1.0;
 		#endif

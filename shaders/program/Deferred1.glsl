@@ -3,7 +3,7 @@
 
 out vec4 cloudData;
 
-/* DRAWBUFFERS:2 */
+/* RENDERTARGETS: 8 */
 
 //in vec2 screenCoord;
 
@@ -18,7 +18,7 @@ flat in vec3 skyIlluminance;
 uniform sampler2D noisetex;
 
 uniform sampler3D colortex4;
-uniform sampler2D colortex5;
+uniform sampler2D colortex13;
 
 uniform sampler2D depthtex0;
 
@@ -131,7 +131,7 @@ void GetPlanetCurvePosition(inout vec3 p) {
 vec4 RenderSkybox(in vec3 worldDir, in float dither/* , in float lightNoise */, in CloudProperties cloudProperties) {
 	vec4 cloudsData = vec4(0.0, 0.0, 0.0, 1.0);
 	// vec3 skyRadiance = textureBicubic(colortex5, ProjectSky(worldDir)).rgb;
-	vec3 skyRadiance = texture(colortex5, ProjectSky(worldDir)).rgb;
+	vec3 skyRadiance = texture(colortex13, ProjectSky(worldDir)).rgb;
 
 	float LdotV = dot(worldDir, worldLightVector);
 
@@ -280,10 +280,8 @@ vec4 RenderSkybox(in vec3 worldDir, in float dither/* , in float lightNoise */, 
 	#endif
 
 	#ifdef PLANAR_CLOUDS
-		//vec4 cloudsTemp = PlanarClouds(worldDir, dither, phases, transmittanceTemp);
-
-		if ((worldDir.y > 0.0 && eyeAltitude < CLOUD_PLANE_ALTITUDE)
-		|| (intersectsGround && eyeAltitude > CLOUD_PLANE_ALTITUDE)) {
+		if (cloudsData.a > minTransmittance && ((worldDir.y > 0.0 && eyeAltitude < CLOUD_PLANE_ALTITUDE)
+		|| (intersectsGround && eyeAltitude > CLOUD_PLANE_ALTITUDE))) {
 			vec2 intersection = RaySphereIntersection(planeOrigin, worldDir, planetRadius + CLOUD_PLANE_ALTITUDE);
 			float cloudDistance = eyeAltitude > CLOUD_PLANE_ALTITUDE ? intersection.x : intersection.y;
 
@@ -385,7 +383,9 @@ void main() {
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 
 	ivec2 cloudTexel = texel * TEMPORAL_UPSCALING + checkerboardOffset[frameCounter % cloudsRenderFactor];
-	vec2 coord = cloudTexel * screenPixelSize;
+	if (any(greaterThanEqual(cloudTexel, ivec2(screenSize)))) { cloudData = vec4(0.0, 0.0, 0.0, 1.0); return; }
+	vec2 coord = (vec2(cloudTexel) + 0.5) * screenPixelSize;
+	cloudData = vec4(0.0, 0.0, 0.0, 1.0);
 
 	// Current clouds
 	#if defined DISTANT_HORIZONS

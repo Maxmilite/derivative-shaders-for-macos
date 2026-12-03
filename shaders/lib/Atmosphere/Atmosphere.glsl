@@ -65,9 +65,9 @@ vec2 ProjectSky(in vec3 direction) {
 	vec2 coord = vec2(atan(-direction.x, -direction.z) * rTAU + 0.5, fastAcos(direction.y) * rPI);
 
 	coord.x = coord.x * oneMinus(4.0 / skyCaptureRes.x) + 2.0 / skyCaptureRes.x;
+	coord.y = clamp(coord.y, 0.5 / float(skyCaptureRes.y), 1.0 - 0.5 / float(skyCaptureRes.y));
 
-	// coord.x *= 255.0 / 256.0;
-	return saturate(coord * skyCaptureRes * screenPixelSize);
+	return saturate(coord * vec2(float(skyCaptureRes.x) / 256.0, 0.5));
 }
 
 vec3 UnprojectSky(in vec2 coord) {

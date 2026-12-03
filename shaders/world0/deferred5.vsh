@@ -6,9 +6,9 @@
 out vec2 screenCoord;
 
 flat out vec3 directIlluminance;
-//out vec3 colorMistlight;
 flat out vec3 skyIlluminance;
 flat out vec3 blocklightColor;
+flat out vec3 viewLightVector;
 
 flat out vec4 skySHR;
 flat out vec4 skySHG;
@@ -20,7 +20,7 @@ flat out vec4 skySHB;
 
 //----------------------------------------------------------------------------//
 
-uniform sampler2D colortex5;
+uniform sampler2D colortex13;
 
 uniform float eyeAltitude;
 uniform float nightVision;
@@ -29,6 +29,8 @@ uniform float isLightningFlashing;
 
 uniform vec3 worldSunVector;
 uniform vec3 worldLightVector;
+
+uniform mat4 gbufferModelView;
 
 uniform int moonPhase;
 
@@ -40,8 +42,10 @@ void main() {
 	gl_Position = vec4(gl_Vertex.xy * 2.0 - 1.0, 0.0, 1.0);
 	screenCoord = gl_MultiTexCoord0.xy;
 
-	directIlluminance = texelFetch(colortex5, ivec2(skyCaptureRes.x, 0), 0).rgb;
-	skyIlluminance = texelFetch(colortex5, ivec2(skyCaptureRes.x, 1), 0).rgb;
+	viewLightVector = mat3(gbufferModelView) * worldLightVector;
+
+	directIlluminance = texelFetch(colortex13, ivec2(skyCaptureRes.x, 0), 0).rgb;
+	skyIlluminance = texelFetch(colortex13, ivec2(skyCaptureRes.x, 1), 0).rgb;
 
 	skySHR = vec4(0.0);
 	skySHG = vec4(0.0);
@@ -54,9 +58,7 @@ void main() {
 			float longitude = float(j) * 1.25663706;
 			vec3 rayDir = vec3(cosLatitude * cos(longitude), sinLatitude, cosLatitude * sin(longitude));
 
-			// vec3 skyCol = SkyShading(rayDir);
-			vec3 skyCol = texture(colortex5, ProjectSky(rayDir)).rgb;
-			//skyIlluminance += skyCol;
+			vec3 skyCol = texture(colortex13, ProjectSky(rayDir)).rgb;
 
 			skySHR += ToSH(skyCol.r, rayDir);
 			skySHG += ToSH(skyCol.g, rayDir);
@@ -71,6 +73,6 @@ void main() {
 	blocklightColor = Blackbody(float(TORCHLIGHT_COLOR_TEMPERATURE));
 
 	#if defined CLOUDS_WEATHER && defined CLOUDS_SHADOW
-		cloudDynamicWeather = texelFetch(colortex5, ivec2(skyCaptureRes.x, 5), 0).xyz;
+		cloudDynamicWeather = texelFetch(colortex13, ivec2(skyCaptureRes.x, 5), 0).xyz;
 	#endif
 }

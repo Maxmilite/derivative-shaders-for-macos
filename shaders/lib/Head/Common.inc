@@ -125,11 +125,15 @@ vec2 UnpackUnorm2x8(float pack) {
 }
 
 vec3 LinearToSRGB(in vec3 color) {
-	return mix(color * 12.92, 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055, lessThan(vec3(0.0031308), color));
+	vec3 c = max0(color);
+	vec3 s1 = sqrt(c);
+	vec3 s2 = sqrt(s1);
+	vec3 s3 = sqrt(s2);
+	return max0(0.662002687 * s1 + 0.684122060 * s2 - 0.323583601 * s3 - 0.0225411470 * c);
 }
 
 vec3 SRGBtoLinear(in vec3 color) {
-	return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), lessThan(vec3(0.04045), color));
+	return color * (color * (color * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
 float GetLuminance(in vec3 color) {

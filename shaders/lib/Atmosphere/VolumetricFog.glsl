@@ -112,6 +112,9 @@ uniform float meWeight;
 #elif FOG_TYPE == 1
 	/* Medium */
 	float CalculateFogDensity(in vec3 rayPosition) {
+		// Noon short-circuit: when timeNoon == 1 and not in sandstorm, fogDensity collapses to 1.0
+		if (BiomeSandstorm < 5e-3 && timeNoon > 0.999) return 1.0;
+
 		float fogDensity = exp2(min((SEA_LEVEL + 28.0 - rayPosition.y) * 0.15, 0.2));
 
 		rayPosition *= 0.06;
@@ -224,6 +227,7 @@ vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither)
 	#endif
 
 	stepLength *= eyeSkylightFix;
+	if (stepLength < 1e-6) return vec4(0.0, 0.0, 0.0, 1.0);
 
 	#ifdef CLOUDS_SHADOW
 		CloudProperties cloudProperties = GetGlobalCloudProperties();
@@ -236,9 +240,6 @@ vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither)
 
         // if (rayPosition.y > 256.0) continue;
         if (rayPosition.y > 384.0) continue;
-		vec2 shadowProjPos = DistortShadowSpace(shadowPosition.xy);
-		// if (saturate(shadowProjPos) != shadowProjPos) continue;
-		ivec2 shadowTexel = ivec2(shadowProjPos * realShadowMapRes);
 
 		float fogDensity = airDensity;
 		#ifdef VOLUMETRIC_FOG
@@ -249,9 +250,11 @@ vec4 CalculateVolumetricFog(in vec3 worldPos, in vec3 worldDir, in float dither)
 		if (fogDensity < 1e-5) continue;
         fogDensity *= stepLength;
 
+		vec2 shadowProjPos = DistortShadowSpace(shadowPosition.xy);
 		vec3 shadow = vec3(1.0);
     	if (saturate(shadowProjPos) == shadowProjPos) {
-			shadow = step(shadowPosition.z, vec3(texelFetch(shadowtex1, shadowTexel, 0)));
+			ivec2 shadowTexel = ivec2(shadowProjPos * realShadowMapRes);
+			shadow = vec3(step(shadowPosition.z, texelFetch(shadowtex1, shadowTexel, 0).x));
 
 		#ifdef RAY_STAINED_GLASS_TINT
 			float translucentShadow = step(shadowPosition.z, texelFetch(shadowtex0, shadowTexel, 0).x);
@@ -355,14 +358,24 @@ vec3 UnderwaterVolumetricLight(in vec3 worldPos, in vec3 worldDir, in float dith
 		if (saturate(shadowProjPos) != shadowProjPos) continue;
 		ivec2 shadowTexel = ivec2(shadowProjPos * realShadowMapRes);
 	
-        float translucentShadow = step(shadowPosition.z, texelFetch(shadowtex0, shadowTexel, 0).x);
+        float shadowDepth0 = texelFetch(shadowtex0, shadowTexel, 0).x;
+        float translucentShadow = step(shadowPosition.z, shadowDepth0);
         vec3 sampleShadow = vec3(1.0);
 
 		if (translucentShadow < 1.0) {
-			sampleShadow = step(shadowPosition.z, vec3(texelFetch(shadowtex1, shadowTexel, 0)));
+			sampleShadow = vec3(step(shadowPosition.z, texelFetch(shadowtex1, shadowTexel, 0).x));
 
             if (sampleShadow.x != translucentShadow) {
-				float waterDepth = abs(texelFetch(shadowcolor1, shadowTexel, 0).w * 512.0 - 128.0 - shadowPosition.y - eyeAltitude);
+				#ifdef GI_ENABLED
+					float waterDepth = abs(texelFetch(shadowcolor1, shadowTexel, 0).w * 512.0 - 128.0 - shadowPosition.y - eyeAltitude);
+				#else
+					#if defined DISTANT_HORIZONS && defined DH_SHADOW
+						float zScale = 40.0;
+					#else
+						float zScale = 10.0;
+					#endif
+					float waterDepth = max0((shadowPosition.z - shadowDepth0) * abs(shadowProjectionInverse[2].z) * zScale * max(abs(worldLightVector.y), 0.1));
+				#endif
 				if (waterDepth > 0.1) {
 					sampleShadow = sqr(cube(texelFetch(shadowcolor0, shadowTexel, 0).rgb));
 				} else {

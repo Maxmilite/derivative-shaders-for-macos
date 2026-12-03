@@ -19,7 +19,7 @@ out vec3 finalData;
 #define minOf(a, b, c, d, e, f, g, h, i) min(a, min(b, min(c, min(d, min(e, min(f, min(g, min(h, i))))))))
 #define maxOf(a, b, c, d, e, f, g, h, i) max(a, max(b, max(c, max(d, max(e, max(f, max(g, max(h, i))))))))
 
-#define SampleColor(texel) texelFetch(colortex3, texel, 0).rgb
+#define SampleColor(texel) texelFetch(colortex6, texel, 0).rgb
 
 // Contrast Adaptive Sharpening (CAS)
 // Reference: Lou Kramer, FidelityFX CAS, AMD Developer Day 2019,
@@ -29,20 +29,16 @@ vec3 CASFilter(in ivec2 texel) {
 		return SampleColor(texel);
 	#endif
 
-	vec3 a = SampleColor(texel + ivec2(-1, -1));
 	vec3 b = SampleColor(texel + ivec2( 0, -1));
-	vec3 c = SampleColor(texel + ivec2( 1, -1));
 	vec3 d = SampleColor(texel + ivec2(-1,  0));
 	vec3 e = SampleColor(texel);
 	vec3 f = SampleColor(texel + ivec2( 1,  0));
-	vec3 g = SampleColor(texel + ivec2(-1,  1));
 	vec3 h = SampleColor(texel + ivec2( 0,  1));
-	vec3 i = SampleColor(texel + ivec2( 1,  1));
 
-	vec3 minColor = minOf(a, b, c, d, e, f, g, h, i);
-	vec3 maxColor = maxOf(a, b, c, d, e, f, g, h, i);
+	vec3 minColor = min(e, min(min(b, d), min(f, h)));
+	vec3 maxColor = max(e, max(max(b, d), max(f, h)));
 
-    vec3 sharpeningAmount = sqrt(min(1.0 - maxColor, minColor) / maxColor);
+	vec3 sharpeningAmount = sqrt(min(1.0 - maxColor, minColor) / max(maxColor, vec3(1e-5)));
     vec3 w = sharpeningAmount * mix(-0.125, -0.2, CAS_STRENGTH);
 
 	//float minG = minOf(a.g, b.g, c.g, d.g, e.g, f.g, g.g, h.g, i.g);
@@ -110,7 +106,7 @@ void main() {
 		#elif DEBUG_IN_COMPOSITE
 			finalData = texelFetch(colortex4, texel, 0).rgb; // composite 写进 c4
 		#elif DEBUG_IN_GRADE
-			finalData = texelFetch(colortex3, texel, 0).rgb; // Grade 写进 c3
+			finalData = texelFetch(colortex6, texel, 0).rgb; // Grade 写进 c6
 		#elif DEBUG_IN_TEMPORAL
 			finalData = texelFetch(colortex5, texel, 0).rgb; // Temporal 写进 c5
 		#else
@@ -122,7 +118,7 @@ void main() {
 	if (abs(MC_RENDER_QUALITY - 1.0) < 1e-2) {
     	finalData = CASFilter(texel);
 	}else{
-		finalData = textureCatmullRomFast(colortex3, texel * MC_RENDER_QUALITY, 0.6);
+		finalData = textureCatmullRomFast(colortex6, texel * MC_RENDER_QUALITY, 0.6);
 	}
 	finalData += (bayer16(gl_FragCoord.xy) - 0.5) * rcp(255.0);
 }

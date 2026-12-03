@@ -65,7 +65,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 			vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 			float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 			//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-			vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+			vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 			// vec3 sunmoon = RenderSun(rayDirWorld, worldSunVector);
 			// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);

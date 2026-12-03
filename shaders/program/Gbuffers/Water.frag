@@ -39,15 +39,29 @@ flat in uint materialIDs;
 #include "/lib/Water/WaterWave.glsl"
 
 vec2 GetWaterParallaxCoord(in vec3 position, in vec3 tangentViewVector) {
+	vec2 basePos = position.xz - position.y;
+	float lodScale = WaterLodScale(basePos);
+
 	vec3 stepSize = tangentViewVector * vec3(vec2(0.1 * WATER_WAVE_HEIGHT), 1.0);
-    stepSize *= 0.02 / abs(stepSize.z);
+	stepSize *= 0.08 / max(abs(stepSize.z), 1e-4);
 
-    vec3 samplePos = vec3(position.xz - position.y, 1.0) + stepSize;
-	float sampleHeight = WaterHeight(samplePos.xy);
+	vec3 prevPos = vec3(basePos, 1.0);
+	float prevHeight = WaterHeightFast(prevPos.xy, lodScale);
+	vec3 samplePos = prevPos + stepSize;
+	float sampleHeight = WaterHeightFast(samplePos.xy, lodScale);
 
-	for (uint i = 0u; sampleHeight < samplePos.z && i < 60u; ++i) {
-        samplePos += stepSize;
-		sampleHeight = WaterHeight(samplePos.xy);
+	for (uint i = 0u; sampleHeight < samplePos.z && i < 12u; ++i) {
+		prevPos = samplePos;
+		prevHeight = sampleHeight;
+		samplePos += stepSize;
+		sampleHeight = WaterHeightFast(samplePos.xy, lodScale);
+	}
+
+	if (sampleHeight >= samplePos.z) {
+		float d0 = prevPos.z - prevHeight;
+		float d1 = sampleHeight - samplePos.z;
+		float t = saturate(d0 / max(d0 + d1, 1e-4));
+		return mix(prevPos.xy, samplePos.xy, t);
 	}
 
 	return samplePos.xy;
@@ -91,7 +105,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 					vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 					float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 					//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-					vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+					vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 					vec3 sunmoon = RenderSunReflection(rayDirWorld, worldSunVector);
 					sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
@@ -112,7 +126,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 						vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 						float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 						//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-						vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+						vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 						// vec3 sunmoon = RenderSunReflection(rayDirWorld, worldSunVector);
 						// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
@@ -153,7 +167,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 				vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 				float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 				//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
-				vec4 skyboxData = textureBicubic(colortex5, ProjectSky(rayDirWorld) + vec2(0.0, skyCaptureRes.y * screenPixelSize.y));
+				vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
 
 				// vec3 sunmoon = RenderSun(rayDirWorld, worldSunVector);
 				// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);

@@ -67,7 +67,7 @@ void main() {
 	#ifdef MOD_BLOCK_SUPPORT
 	#endif
 
-	#ifdef PLANTS_TOUCH_EFFECTS
+	#if defined PLANTS_TOUCH_EFFECTS && !defined TERRAIN_SOLID
 		if (materialIDs == 1u || materialIDs == 2u) {
 			if (length((position.xyz + vec3(0.0, 2.0, 0.0))) < 2.0) position.xz *= 1.0 + max0(5.0 / max(length((position.xyz + vec3(0.0, 2.0, 0.0)) * vec3(8.0, 2.0, 8.0) - vec3(0.0, 2.0, 0.0)), 2.0) - 0.625);
 		}
@@ -78,7 +78,7 @@ void main() {
 
 	position.xyz += cameraPosition.xyz;
 
-	#ifdef PLANTS_WAVE_EFFECTS
+	#if defined PLANTS_WAVE_EFFECTS && !defined TERRAIN_SOLID
 		float tick = frameTimeCounter * PI;
 
 		float grassWeight = step(gl_MultiTexCoord0.y, mc_midTexCoord.y);

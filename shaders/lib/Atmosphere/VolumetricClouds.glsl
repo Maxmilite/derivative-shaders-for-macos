@@ -87,36 +87,41 @@ float cloudForwardG = 0.6 - wetness * 0.2, cloudBackwardG = -0.4 + wetness * 0.2
 const float cloudBackwardWeight = 0.25, octWeight = 0.5, octScale = 3.0;
 
 float CloudVolumeDensity(in CloudProperties cloudProperties, in vec3 worldPos, in uint steps, in float noiseDetail) {
+	float normalizedHeight  = saturate((worldPos.y - cloudProperties.altitude) * rcp(cloudProperties.thickness));
+	float heightAttenuation = saturate(normalizedHeight * 6.6) * saturate(oneMinus(normalizedHeight) * (2.0 + wetness));
+	if (heightAttenuation < 1e-4) return 0.0;
+
+	float heightThresh = (heightAttenuation * 0.9 + normalizedHeight * 0.5 + 0.1) * rcp(heightAttenuation * 1.9);
+	if (heightThresh >= 1.0) return 0.0;
+
 	#ifdef CLOUD_LOCAL_COVERAGE
 		float localCoverage = texture(noisetex, worldPos.xz * 2e-7 - wind.xz * 2e-3).y;
 		localCoverage = saturate(fma(localCoverage, 3.0, wetness - 0.4)) * 0.5 + 0.5;
 		if (localCoverage < 0.1) return 0.0;
-    #endif
+	#else
+		float localCoverage = 1.0;
+	#endif
+
+	// Exact mathematical minimum raw density needed to produce non-zero cloud density
+	float octBias = octWeight / octScale / float(steps);
+	float minRawDensity = (1.0 - cloudProperties.coverage + cloudProperties.coverage * heightThresh) * rcp(localCoverage) - octBias;
 
 	vec3 position = worldPos * cloudProperties.noiseScale - wind;
 
 	float density = noiseDetail * 0.03, weight = 0.5;
 
-    for (uint i = 0u; i < steps; ++i, weight *= octWeight) {
+	for (uint i = 0u; i < steps; ++i) {
 		density += weight * Get3DNoiseSmooth(position);
-        position = position * octScale - wind;
-    }
+		weight *= octWeight;
+		// Remaining octaves sum to strictly < 2.0 * weight; early-out empty air steps with zero error
+		if (density + 2.0 * weight <= minRawDensity) return 0.0;
+		position = position * octScale - wind;
+	}
 
-	density += octWeight / octScale / steps;
-
-	// vec4 lowFreqNoises = texture(colortex8, fract(position));
-	// float fbm = lowFreqNoises.g * 0.625 + lowFreqNoises.b * 0.25 + lowFreqNoises.a * 0.125;
-
-	// float density = saturate(remap(fbm - 1.0, 1.0, lowFreqNoises.x));
-
+	density += octBias;
 	if (density < 1e-6) return 0.0;
 
-    #ifdef CLOUD_LOCAL_COVERAGE
-		density *= localCoverage;
-    #endif
-
-	float normalizedHeight  = saturate((worldPos.y - cloudProperties.altitude) * rcp(cloudProperties.thickness));
-	float heightAttenuation = saturate(normalizedHeight * 6.6) * saturate(oneMinus(normalizedHeight) * (2.0 + wetness));
+	density *= localCoverage;
 
 	density = cloudProperties.coverage == 1.0 ? density : saturate((density - 1.0 + cloudProperties.coverage) * rcp(cloudProperties.coverage));
 
@@ -199,7 +204,42 @@ float GetNoiseDetail(in vec3 worldDir) {
 
 //vec3 cumulusSunlightColor = CumulusSunlightColor();
 
+float CloudVolumeDensityLight(in CloudProperties cloudProperties, in vec3 worldPos, in uint steps, in float localCoverage) {
+	vec3 position = worldPos * cloudProperties.noiseScale - wind;
+
+	float density = 0.03, weight = 0.5;
+
+	for (uint i = 0u; i < steps; ++i, weight *= octWeight) {
+		density += weight * Get3DNoiseSmooth(position);
+		position = position * octScale - wind;
+	}
+
+	density += octWeight / octScale / float(steps);
+	if (density < 1e-6) return 0.0;
+
+	#ifdef CLOUD_LOCAL_COVERAGE
+		density *= localCoverage;
+	#endif
+
+	float normalizedHeight  = saturate((worldPos.y - cloudProperties.altitude) * rcp(cloudProperties.thickness));
+	float heightAttenuation = saturate(normalizedHeight * 6.6) * saturate(oneMinus(normalizedHeight) * (2.0 + wetness));
+
+	density = cloudProperties.coverage == 1.0 ? density : saturate((density - 1.0 + cloudProperties.coverage) * rcp(cloudProperties.coverage));
+
+	density *= heightAttenuation * 1.9;
+	density -= heightAttenuation * 0.9 + normalizedHeight * 0.5 + 0.1;
+
+	return saturate(density * 3.0 * cloudProperties.density);
+}
+
 float CloudVolumeSunLightOD(in CloudProperties cloudProperties, in vec3 rayPos, in float lightNoise) {
+	float localCoverage = 1.0;
+	#ifdef CLOUD_LOCAL_COVERAGE
+		localCoverage = texture(noisetex, rayPos.xz * 2e-7 - wind.xz * 2e-3).y;
+		localCoverage = saturate(fma(localCoverage, 3.0, wetness - 0.4)) * 0.5 + 0.5;
+		if (localCoverage < 0.1) return 0.0;
+	#endif
+
     float rayLength = cloudProperties.thickness * (0.2 / float(CLOUD_CUMULUS_SUNLIGHT_SAMPLES));
 	vec4 rayStep = vec4(worldLightVector, 1.0) * rayLength;
 
@@ -207,12 +247,10 @@ float CloudVolumeSunLightOD(in CloudProperties cloudProperties, in vec3 rayPos, 
 
 	for (uint i = 0u; i < CLOUD_CUMULUS_SUNLIGHT_SAMPLES; ++i, rayPos += rayStep.xyz) {
         rayStep *= 2.0;
-		// if (rayPos.y < cloudProperties.altitude || rayPos.y > cloudProperties.maxAltitude) continue;
 
-		float density = CloudVolumeDensity(cloudProperties, rayPos + rayStep.xyz * lightNoise, 5u, 1.0);
+		float density = CloudVolumeDensityLight(cloudProperties, rayPos + rayStep.xyz * lightNoise, 3u, localCoverage);
 		if (density < 1e-4) continue;
 
-        // opticalDepth += density * rayStep.w;
         opticalDepth += density;
     }
 
@@ -220,6 +258,13 @@ float CloudVolumeSunLightOD(in CloudProperties cloudProperties, in vec3 rayPos, 
 }
 
 float CloudVolumeSkyLightOD(in CloudProperties cloudProperties, in vec3 rayPos, in float lightNoise) {
+	float localCoverage = 1.0;
+	#ifdef CLOUD_LOCAL_COVERAGE
+		localCoverage = texture(noisetex, rayPos.xz * 2e-7 - wind.xz * 2e-3).y;
+		localCoverage = saturate(fma(localCoverage, 3.0, wetness - 0.4)) * 0.5 + 0.5;
+		if (localCoverage < 0.1) return 0.0;
+	#endif
+
     float rayLength = cloudProperties.thickness * (0.2 / float(CLOUD_CUMULUS_SKYLIGHT_SAMPLES));
 	vec4 rayStep = vec4(vec3(0.0, 1.0, 0.0), 1.0) * rayLength;
 
@@ -227,16 +272,13 @@ float CloudVolumeSkyLightOD(in CloudProperties cloudProperties, in vec3 rayPos, 
 
 	for (uint i = 0u; i < CLOUD_CUMULUS_SKYLIGHT_SAMPLES; ++i, rayPos += rayStep.xyz) {
         rayStep *= 2.0;
-		// if (rayPos.y < cloudProperties.altitude || rayPos.y > cloudProperties.maxAltitude) continue;
 
-		float density = CloudVolumeDensity(cloudProperties, rayPos + rayStep.xyz * lightNoise, 3u, 1.0);
+		float density = CloudVolumeDensityLight(cloudProperties, rayPos + rayStep.xyz * lightNoise, 2u, localCoverage);
 		if (density < 1e-4) continue;
 
-        // opticalDepth += density * rayStep.w;
         opticalDepth += density;
     }
 
-    // return opticalDepth * 0.04;
     return opticalDepth * rayLength * 0.04;
 }
 

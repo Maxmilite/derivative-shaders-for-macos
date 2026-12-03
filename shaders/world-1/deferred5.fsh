@@ -88,7 +88,7 @@ void main() {
 
 		// AO
 		#ifdef SSAO_ENABLED
-			float ao = texelFetch(colortex0, texel / 2, 0).a;
+			float ao = texelFetch(colortex9, texel / 2, 0).a;
 			sceneData *= ao;
 		#else
 			float ao = 1.0;

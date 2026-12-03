@@ -5,7 +5,7 @@
 layout(location = 0) out vec3 transmittanceOut;
 layout(location = 1) out vec3 colortex5Out;
 
-/* DRAWBUFFERS:45 */
+/* RENDERTARGETS: 14,13 */
 
 //in vec2 screenCoord;
 
@@ -102,8 +102,8 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 			startLength *= oneMinus(rayRange);
 			endLength = mix(endLength, rayDist, rayRange);
 
-			uint raySteps = CLOUD_CUMULUS_SAMPLES / 2;
-			raySteps = uint(mix(raySteps, uint(raySteps * 0.6), abs(worldDir.y))); // Steps Fade
+			uint raySteps = min(uint(CLOUD_CUMULUS_SAMPLES / 3), 10u);
+			raySteps = max(uint(mix(float(raySteps), float(raySteps) * 0.6, abs(worldDir.y))), 4u); // Steps Fade
 
 			float rayLength = clamp(endLength - startLength, 0.0, 2e4) * rcp(raySteps);
 			vec3 rayStep = rayLength * worldDir;
@@ -131,7 +131,7 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 				float dist = distance(rayPos, cameraPosition);
 				if (dist > planetRadius + cloudProperties.maxAltitude) continue;
 
-				float density = CloudVolumeDensity(cloudProperties, rayPos, 5u, mix(noiseDetail, 1.0, exp2(-dist * 0.001f)));
+				float density = CloudVolumeDensity(cloudProperties, rayPos, 3u, mix(noiseDetail, 1.0, exp2(-dist * 0.001f)));
 				if (density < 1e-4) continue;
 
 				float sunlightOD = CloudVolumeSunLightOD(cloudProperties, rayPos, 0.5);
@@ -190,10 +190,8 @@ vec3 RenderSkybox(in vec3 worldDir, in CloudProperties cloudProperties) {
 	#endif
 
 	#ifdef PLANAR_CLOUDS
-		//vec4 cloudsTemp = PlanarClouds(worldDir, dither, phases, transmittanceTemp);
-
-		if ((worldDir.y > 0.0 && eyeAltitude < CLOUD_PLANE_ALTITUDE)
-		|| (intersectsGround && eyeAltitude > CLOUD_PLANE_ALTITUDE)) {
+		if (cloudsData.a > minTransmittance && ((worldDir.y > 0.0 && eyeAltitude < CLOUD_PLANE_ALTITUDE)
+		|| (intersectsGround && eyeAltitude > CLOUD_PLANE_ALTITUDE))) {
 			vec2 intersection = RaySphereIntersection(planeOrigin, worldDir, planetRadius + CLOUD_PLANE_ALTITUDE);
 			float cloudDistance = eyeAltitude > CLOUD_PLANE_ALTITUDE ? intersection.x : intersection.y;
 
@@ -317,16 +315,17 @@ void main() {
 			break;
 		#endif
 		}
-	} else if (gl_FragCoord.y < skyCaptureRes.y + 2.0) {
+	} else if (gl_FragCoord.y < float(skyCaptureRes.y)) {
 		// Raw sky map
 
-		vec3 worldDir = UnprojectSky(gl_FragCoord.xy * rcp(skyCaptureRes));
+		vec3 worldDir = UnprojectSky(gl_FragCoord.xy * rcp(vec2(skyCaptureRes)));
 		colortex5Out = GetSkyRadiance(atmosphereModel, worldDir, worldSunVector, transmittanceOut) * 20.0;
 	} else {
 		// Sky map with clouds
 
-		vec3 worldDir = UnprojectSky(gl_FragCoord.xy * rcp(skyCaptureRes) - vec2(0.0, 1.0));
+		vec3 worldDir = UnprojectSky((gl_FragCoord.xy - vec2(0.0, float(skyCaptureRes.y))) * rcp(vec2(skyCaptureRes)));
 		colortex5Out = RenderSkybox(worldDir, GetGlobalCloudProperties());
+		transmittanceOut = vec3(0.0);
 	}
 }
 

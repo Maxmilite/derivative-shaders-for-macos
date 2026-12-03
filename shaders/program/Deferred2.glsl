@@ -8,10 +8,18 @@ uniform bool worldTimeChanged;
 
 //----------------------------------------------------------------------------//
 
-layout(location = 0) out vec4 indirectData;
 #if defined IS_OVERWORLD
-	layout(location = 1) out vec4 skyboxData;
-	/* DRAWBUFFERS:01 */
+	#if defined GI_ENABLED || defined SSAO_ENABLED
+		layout(location = 0) out vec4 indirectData;
+		layout(location = 1) out vec4 prevNormalDepth;
+		layout(location = 2) out vec4 skyboxData;
+		layout(location = 3) out vec2 cloudMetaOut;
+		/* RENDERTARGETS: 9,11,1,12 */
+	#else
+		layout(location = 0) out vec4 skyboxData;
+		layout(location = 1) out vec2 cloudMetaOut;
+		/* RENDERTARGETS: 1,12 */
+	#endif
 
 	#if TEMPORAL_UPSCALING == 2
 		ivec2[4] checkerboardOffset = ivec2[4](
@@ -32,44 +40,10 @@ layout(location = 0) out vec4 indirectData;
 			ivec2(0, 1), ivec2(2, 1), ivec2(0, 3), ivec2(2, 3)
 		);
 	#endif
-
-	vec4 textureCatmullRom(in sampler2D tex, in vec2 coord) {
-		vec2 res = textureSize(tex, 0);
-		vec2 screenPixelSize = 1.0 / res;
-
-		vec2 position = coord * res;
-		vec2 centerPosition = floor(position - 0.5) + 0.5;
-
-		vec2 f = position - centerPosition;
-
-		vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-		vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-		vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-		vec2 w3 = f * f * (-0.5 + 0.5 * f);
-
-		vec2 w12 = w1 + w2;
-
-		vec2 tc0 = screenPixelSize * (centerPosition - 1.0);
-		vec2 tc3 = screenPixelSize * (centerPosition + 2.0);
-		vec2 tc12 = screenPixelSize * (centerPosition + w2 * rcp(w12));
-
-		vec4 color = vec4(0.0);
-		color += textureLod(tex, vec2(tc0.x, tc0.y), 0) * w0.x * w0.y;
-		color += textureLod(tex, vec2(tc12.x, tc0.y), 0) * w12.x * w0.y;
-		color += textureLod(tex, vec2(tc3.x, tc0.y), 0) * w3.x * w0.y;
-
-		color += textureLod(tex, vec2(tc0.x, tc12.y), 0) * w0.x * w12.y;
-		color += textureLod(tex, vec2(tc12.x, tc12.y), 0) * w12.x * w12.y;
-		color += textureLod(tex, vec2(tc3.x, tc12.y), 0) * w3.x * w12.y;
-
-		color += textureLod(tex, vec2(tc0.x, tc3.y), 0) * w0.x * w3.y;
-		color += textureLod(tex, vec2(tc12.x, tc3.y), 0) * w12.x * w3.y;
-		color += textureLod(tex, vec2(tc3.x, tc3.y), 0) * w3.x * w3.y;
-
-		return color;
-	}
 #else
-	/* DRAWBUFFERS:05 */
+	layout(location = 0) out vec4 indirectData;
+	layout(location = 1) out vec4 prevNormalDepth;
+	/* RENDERTARGETS: 9,11 */
 #endif
 
 //----// FUNCTIONS //-----------------------------------------------------------------------------//
@@ -84,173 +58,187 @@ layout(location = 0) out vec4 indirectData;
 	#include "/lib/Lighting/GlobalIllumination.glsl"
 #endif
 
-vec4 TemporalLightAccumulation() {
-	if (all(lessThan(screenCoord, vec2(0.5)))) {
-		ivec2 texel = ivec2(gl_FragCoord.xy) * 2;
-		float depth = GetDepth(texel);
+#if defined IS_OVERWORLD
+	#if defined DISTANT_HORIZONS
+		float depthMax4x4Cloud(in vec2 coord) {
+			vec4 d0 = textureGather(dhDepthTex0, coord + vec2( 2.0,  2.0) * screenPixelSize);
+			vec4 d1 = textureGather(dhDepthTex0, coord + vec2(-2.0,  2.0) * screenPixelSize);
+			vec4 d2 = textureGather(dhDepthTex0, coord + vec2( 2.0, -2.0) * screenPixelSize);
+			vec4 d3 = textureGather(dhDepthTex0, coord + vec2(-2.0, -2.0) * screenPixelSize);
+			return max(max(maxOf(d0), maxOf(d1)), max(maxOf(d2), maxOf(d3)));
+		}
+	#else
+		float depthMax4x4Cloud(in vec2 coord) {
+			vec4 d0 = textureGather(depthtex0, coord + vec2( 2.0,  2.0) * screenPixelSize);
+			vec4 d1 = textureGather(depthtex0, coord + vec2(-2.0,  2.0) * screenPixelSize);
+			vec4 d2 = textureGather(depthtex0, coord + vec2( 2.0, -2.0) * screenPixelSize);
+			vec4 d3 = textureGather(depthtex0, coord + vec2(-2.0, -2.0) * screenPixelSize);
+			return max(max(maxOf(d0), maxOf(d1)), max(maxOf(d2), maxOf(d3)));
+		}
+	#endif
+#endif
+
+#if defined GI_ENABLED || defined SSAO_ENABLED
+	void TemporalLightAccumulation(in ivec2 fullTexel, in vec2 fullCoord, out vec4 outIndirect, out vec4 outNormalDepth) {
+		float depth = GetDepth(fullTexel);
 
 		#if defined DISTANT_HORIZONS
-			float dhDepth = GetDepthDH(texel);
-			if (min(dhDepth, depth) >= 1.0) return vec4(0.0);
+			float dhDepth = GetDepthDH(fullTexel);
+			if (min(dhDepth, depth) >= 1.0) {
+				outIndirect = vec4(vec3(0.0), 1.0);
+				outNormalDepth = vec4(0.0);
+				return;
+			}
 		#else
-			if (depth >= 1.0) return vec4(0.0);
-		#endif
-
-		vec2 coord = screenCoord * 2.0;
-		//depth += 0.38 * step(depth, 0.56);
-		vec3 screenPos = vec3(coord, depth);
-		vec3 viewPos = ScreenToViewSpace(screenPos);
-
-		#if defined DISTANT_HORIZONS
 			if (depth >= 1.0) {
-				screenPos = vec3(coord, dhDepth);
-				viewPos = ScreenToViewSpaceDH(screenPos);
+				outIndirect = vec4(vec3(0.0), 1.0);
+				outNormalDepth = vec4(0.0);
+				return;
 			}
 		#endif
 
-		vec3 normal = GetNormals(texel);
-		vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
+		vec3 screenPos = vec3(fullCoord, depth);
+		vec3 viewPos = ScreenToViewSpace(screenPos);
+		float currDist = GetDepthLinear(depth);
 
-		//float dither = R1(frameCounter, texelFetch(noisetex, ivec2(gl_FragCoord.xy / 0.5) & 255, 0).a);
-		// float dither = RandNextF();
+		#if defined DISTANT_HORIZONS
+			if (depth >= 1.0) {
+				screenPos = vec3(fullCoord, dhDepth);
+				viewPos = ScreenToViewSpaceDH(screenPos);
+				currDist = GetDepthLinearDH(dhDepth);
+			}
+		#endif
+
+		vec3 normal = GetNormals(fullTexel);
+		outNormalDepth = vec4(normal, currDist);
 
 		vec4 currLight = vec4(vec3(0.0), 1.0);
 
-		//vec2 velocity = (depth < 0.56) ? vec2(0.0) : CalculateCameraVelocity(coord, depth);
-
 		#ifdef SSAO_ENABLED
-			float dither = texelFetch(noisetex, texel & 255, 0).a;
+			float dither = texelFetch(noisetex, fullTexel & 255, 0).a;
 			dither = fract(dither + frameCounter * rPI);
 			#if defined DISTANT_HORIZONS
-				if (depth >= 1.0) currLight.a = SpiralAO_DH(coord, viewPos, normal, dither);
-				else 
+				if (depth >= 1.0) currLight.a = SpiralAO_DH(fullCoord, viewPos, normal, dither);
+				else
 			#endif
-			if (depth > 0.56) currLight.a = SpiralAO(coord, viewPos, normal, dither);
-			// if (depth > 0.56) currLight.a = GetSSAO(viewPos, normal, dither);
+			if (depth > 0.56) currLight.a = SpiralAO(fullCoord, viewPos, normal, dither);
 		#endif
 
 		#ifdef GI_ENABLED
+			vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
 			currLight.rgb = CalculateRSM(viewPos, worldNormal, RandNextF());
 		#endif
 
 		vec2 prevCoord = Reproject(screenPos).xy;
-
 		#if defined DISTANT_HORIZONS
 			if (depth >= 1.0) prevCoord = ReprojectDH(screenPos).xy;
 		#endif
-		if (clamp(prevCoord, screenPixelSize, 1.0 - screenPixelSize) != prevCoord || worldTimeChanged) return currLight;
+		if (clamp(prevCoord, screenPixelSize, 1.0 - screenPixelSize) != prevCoord || worldTimeChanged) {
+			outIndirect = currLight;
+			return;
+		}
 
-		prevCoord *= 0.5;
-
-		vec4 prevData = texture(colortex0, prevCoord + vec2(0.5, 0.0));
-
-		float currDist = GetDepthLinear(depth);
-
-		//float NdotV = saturate(dot(worldNormal, -normalize(mat3(gbufferModelViewInverse) * viewPos)));
-
+		vec4 prevData = texture(colortex11, prevCoord);
 		float cameraMovement = distance(cameraPosition, previousCameraPosition);
 
-		// float frameIndex = min(texture(colortex0, prevCoord + 0.5).x, 32.0);
-		// frameIndex *= step((distance(currDist, prevData.a) - cameraMovement) / abs(currDist), 0.1);
-		// frameIndex *= step(0.5, dot(normal, prevData.xyz));
-
-		// vec4 blendWeight = vec4(frameIndex) * rcp(frameIndex + 1.0);
-		float weight = step((distance(currDist, prevData.a) - cameraMovement) / abs(currDist), 0.1);
+		float weight = step((distance(currDist, prevData.a) - cameraMovement) / max(abs(currDist), 1e-4), 0.1);
 		weight *= step(0.5, dot(normal, prevData.xyz));
 
 		vec4 blendWeight = vec4(vec3(0.97), 0.75) * weight;
+		vec4 prevLight = texture(colortex9, prevCoord);
 
-		vec4 prevLight = texture(colortex0, prevCoord);
-
-		return clamp16F(mix(currLight, prevLight, blendWeight));
-		// return clamp16F(mix(currLight, prevLight, 0.95 * weight));
-	} else if (screenCoord.y < 0.5) {
-		ivec2 texel = ivec2(gl_FragCoord.xy) * 2 - ivec2(viewWidth, 0);
-		float depth = GetDepth(texel);
-
-		#if defined DISTANT_HORIZONS
-			float dhDepth = GetDepthDH(texel);
-			if (min(dhDepth, depth) >= 1.0) return vec4(0.0);
-
-			float dist = depth < 1.0 ? GetDepthLinear(depth) : GetDepthLinearDH(dhDepth);
-		#else
-			if (depth >= 1.0) return vec4(0.0);
-			float dist = GetDepthLinear(depth);
-		#endif
-
-		//depth += 0.38 * step(depth, 0.56);
-
-		vec3 normal = GetNormals(texel);
-
-		return vec4(normal, dist);
+		outIndirect = clamp16F(mix(currLight, prevLight, blendWeight));
 	}
-
-	//return texelFetch(colortex0, ivec2(gl_FragCoord.xy), 0);
-}
+#endif
 
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
+	ivec2 halfTexel = ivec2(gl_FragCoord.xy);
+	ivec2 fullTexel = clamp(halfTexel * 2, ivec2(0), ivec2(screenSize) - 1);
+	vec2 fullCoord = (vec2(fullTexel) + 0.5) * screenPixelSize;
+
 	#if defined GI_ENABLED || defined SSAO_ENABLED
-		indirectData = TemporalLightAccumulation();
-	#else
+		TemporalLightAccumulation(fullTexel, fullCoord, indirectData, prevNormalDepth);
+	#elif !defined IS_OVERWORLD
 		indirectData = vec4(vec3(0.0), 1.0);
+		prevNormalDepth = vec4(0.0);
 	#endif
 
 	#if defined IS_OVERWORLD
+		float centerDepth = GetDepth(fullTexel);
 		#if defined DISTANT_HORIZONS
-			#define Reproject ReprojectDH
+			float maxSkyDepth = min(centerDepth, depthMax4x4Cloud(fullCoord));
+		#else
+			float maxSkyDepth = depthMax4x4Cloud(fullCoord);
 		#endif
 
-		ivec2 texel = ivec2(gl_FragCoord.xy);
-
-		vec2 previousCoord = Reproject(vec3(screenCoord, 1.0)).xy;
-		vec2 historyData = texture(colortex0, previousCoord * 0.5 + 0.5).xy;
-
-		if (all(greaterThanEqual(screenCoord, vec2(0.5)))) {
-			// Store frame index
-			indirectData.x = 1.0 + texture(colortex0, Reproject(vec3(screenCoord * 2.0 - 1.0, 1.0)).xy * 0.5 + 0.5).x;
-			// Store reversed depth
-			ivec2 texel = ivec2(gl_FragCoord.xy) * 2 - ivec2(screenSize);
-        	// depth = GetDepthDH(texel);
-			indirectData.y = 1.0 - GetDepth(texel);
+		// Early-out interior terrain pixels (~65% of screen): no cloud reprojection needed
+		if (maxSkyDepth < 1.0) {
+			cloudMetaOut = vec2(0.0, 1.0 - centerDepth);
+			skyboxData = vec4(0.0, 0.0, 0.0, 1.0);
+			return;
 		}
 
-		// float depth = texelFetch(depthtex0, texel, 0).x;
-		// depth = GetDepthDH(texel);
+		ivec2 halfSize = textureSize(colortex1, 0);
 
-		if (saturate(previousCoord) != previousCoord
-		 || GetDepth(texel) >= 1.0 && historyData.y > 1e-6
-		 || worldTimeChanged) {
-			skyboxData = textureBicubic(colortex2, min(screenCoord * rcp(float(TEMPORAL_UPSCALING)), rcp(TEMPORAL_UPSCALING) - screenPixelSize));
-			// skyboxData = texelFetch(colortex2, clamp(texel / TEMPORAL_UPSCALING, ivec2(0), ivec2(screenSize) / TEMPORAL_UPSCALING - 1), 0);
+		#if defined DISTANT_HORIZONS
+			vec2 previousCoord = ReprojectDH(vec3(fullCoord, 1.0)).xy;
+		#else
+			vec2 previousCoord = Reproject(vec3(fullCoord, 1.0)).xy;
+		#endif
+
+		vec2 historyData = texture(colortex12, previousCoord).xy;
+
+		bool disoccluded = saturate(previousCoord) != previousCoord
+			|| (centerDepth >= 1.0 && historyData.y > 1e-6)
+			|| worldTimeChanged;
+
+		if (disoccluded) {
+			cloudMetaOut = vec2(1.0, 1.0 - centerDepth);
+			#if TEMPORAL_UPSCALING == 2
+				skyboxData = texelFetch(colortex8, clamp(halfTexel, ivec2(0), halfSize - 1), 0);
+			#else
+				vec2 halfPixelSize = 1.0 / vec2(halfSize);
+				float scale = 2.0 / float(TEMPORAL_UPSCALING);
+				skyboxData = texture(colortex8, min(fullCoord * scale, vec2(scale) - halfPixelSize));
+			#endif
 		} else {
+			float frameIdx = min(1.0 + historyData.x, MAX_BLENDED_FRAMES + 16.0);
+			cloudMetaOut = vec2(frameIdx, 1.0 - centerDepth);
+
 			int cloudsRenderFactor = TEMPORAL_UPSCALING * TEMPORAL_UPSCALING;
-
 			ivec2 offset = checkerboardOffset[frameCounter % cloudsRenderFactor];
-			ivec2 currentTexel = clamp((texel - offset) / TEMPORAL_UPSCALING, ivec2(0), ivec2(screenSize) / TEMPORAL_UPSCALING - 1);
-
-			// float pixelDistance = dotSelf(offset) * TEMPORAL_UPSCALING;
-			// float confidence    = expf(-pixelDistance * 0.025 * exp2(2.*historyData.x));
-			
-			// float finalBlend = saturate(historyData.x / (++historyData.x));
-			// finalBlend *= confidence;
 
 			float cameraMovement = expf(-16.0 * distance(cameraPosition, previousCameraPosition));
-			historyData.x = min(historyData.x, MAX_BLENDED_FRAMES/*  * step(eyeAltitude, 1e6) */);
-			float blendWeight = 1.0 - rcp(max(historyData.x - cloudsRenderFactor, 1.0));
+			float clampedFrames = min(historyData.x, MAX_BLENDED_FRAMES);
+			#if TEMPORAL_UPSCALING == 2
+				float blendWeight = 1.0 - rcp(max(clampedFrames, 1.0));
+			#else
+				float blendWeight = 1.0 - rcp(max(clampedFrames - float(cloudsRenderFactor), 1.0));
+			#endif
 			blendWeight *= mix(1.0, cameraMovement, blendWeight);
-			vec2 pixelVelocity = 1.0 - abs(fract(previousCoord * screenSize) * 2.0 - 1.0);
-			blendWeight *= sqrt(pixelVelocity.x * pixelVelocity.y) * 0.75 + 0.25;
-			blendWeight *= mix(1.0, sqrt(pixelVelocity.x * pixelVelocity.y), blendWeight);
+			vec2 pixelVelocity = 1.0 - abs(fract(previousCoord * vec2(halfSize)) * 2.0 - 1.0);
+			float velFactor = sqrt(pixelVelocity.x * pixelVelocity.y);
+			blendWeight *= velFactor * 0.75 + 0.25;
+			blendWeight *= mix(1.0, velFactor, blendWeight);
 
-			vec4 prevData = clamp16F(textureCatmullRom(colortex1, previousCoord));
-			// vec4 prevData = clamp16F(textureSmoothFilter(colortex1, previousCoord));
-			//prevData.rgb = SRGBtoLinear(prevData.rgb) * 1e4;
-			skyboxData = texelFetch(colortex2, currentTexel, 0);
-			if (offset == texel % TEMPORAL_UPSCALING) {
-				skyboxData = mix(skyboxData, prevData, blendWeight);
-			//} else skyboxData = mix(textureBicubicLod(colortex1, previousCoord, TEMPORAL_UPSCALING - 1), prevData, saturate(historyData.x / (++historyData.x)));
-			} else skyboxData = prevData;
+			// 1-tap hardware bilinear history read (replaces 9-tap Catmull-Rom)
+			vec4 prevData = clamp16F(texture(colortex1, previousCoord));
+
+			#if TEMPORAL_UPSCALING == 2
+				vec4 currData = texelFetch(colortex8, clamp(halfTexel, ivec2(0), halfSize - 1), 0);
+				skyboxData = mix(currData, prevData, blendWeight);
+			#else
+				ivec2 maxCloudIdx = (ivec2(screenSize) - 1) / TEMPORAL_UPSCALING;
+				ivec2 cloudIdx = clamp((fullTexel + 1 - offset) / TEMPORAL_UPSCALING, ivec2(0), maxCloudIdx);
+				ivec2 hitFullTexel = cloudIdx * TEMPORAL_UPSCALING + offset;
+				if (all(greaterThanEqual(hitFullTexel, fullTexel)) && all(lessThanEqual(hitFullTexel, fullTexel + 1))) {
+					vec4 currData = texelFetch(colortex8, cloudIdx, 0);
+					skyboxData = mix(currData, prevData, blendWeight);
+				} else {
+					skyboxData = prevData;
+				}
+			#endif
 		}
 	#endif
 }

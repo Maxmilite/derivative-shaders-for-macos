@@ -44,7 +44,7 @@
 // c4 在 composite 里是"读+写同一缓冲"（反馈回路 → 驱动返回 0），
 // 所以读 c4 的视图改在 composite3(Temporal) 采样：它读 c4 但不写 c4，
 // 结果写进 c5，final 直接读 c5（调试时关掉 flip.composite1.colortex5）。
-#define DEBUG_IN_TEMPORAL (DEBUG_VIEW == 11 || DEBUG_VIEW == 21 || DEBUG_VIEW == 22 || DEBUG_VIEW == 24)
+#define DEBUG_IN_TEMPORAL (DEBUG_VIEW == 1 || DEBUG_VIEW == 11 || DEBUG_VIEW == 21 || DEBUG_VIEW == 22 || DEBUG_VIEW == 24)
 #define DEBUG_IN_GRADE (DEBUG_VIEW == 23)
 #define DEBUG_IN_COMPOSITE (DEBUG_VIEW == 2 || DEBUG_VIEW == 6 || DEBUG_VIEW == 17 || DEBUG_VIEW == 19 || DEBUG_VIEW == 25)
 
@@ -78,13 +78,13 @@ vec3 DebugViewSample(ivec2 texel) {
 	#elif DEBUG_VIEW == 5
 		result = vec3(texelFetch(depthtex0, texel, 0).x);
 	#elif DEBUG_VIEW == 6
-		result = PREVIEW(texelFetch(colortex5, DebugSkyTexel(texel), 0).rgb * 0.05);
+		result = PREVIEW(texelFetch(colortex13, DebugSkyTexel(texel), 0).rgb * 0.05);
 	#elif DEBUG_VIEW == 7
-		result = texelFetch(colortex4, DebugSkyTexel(texel), 0).rgb;
+		result = texelFetch(colortex14, DebugSkyTexel(texel), 0).rgb;
 	#elif DEBUG_VIEW == 8
-		result = vec3(texelFetch(colortex0, texel / 2, 0).a);
+		result = vec3(texelFetch(colortex9, texel / 2, 0).a);
 	#elif DEBUG_VIEW == 9
-		result = PREVIEW(texelFetch(colortex1, texel, 0).rgb * 2.0);
+		result = PREVIEW(texelFetch(colortex8, texel / 2, 0).rgb * 2.0);
 	#elif DEBUG_VIEW == 10
 		vec4 refl = texelFetch(colortex2, texel, 0);
 		result = PREVIEW(refl.rgb) * saturate(refl.a); // 亮 = 反射强(Fresnel 高)
@@ -110,7 +110,7 @@ vec3 DebugViewSample(ivec2 texel) {
 		// 线性、裁切在 1.0：白 = 该通道 ≥ 1.0（即"曝光前就已经超白"）
 		result = saturate(texelFetch(colortex4, texel, 0).rgb);
 	#elif DEBUG_VIEW == 19
-		result = texelFetch(colortex5, DebugSkyTexel(texel), 0).rgb; // raw（源=c5，槽=c4，避免反馈）
+		result = texelFetch(colortex13, DebugSkyTexel(texel), 0).rgb;
 	#elif DEBUG_VIEW == 18
 		result = vec3(BiomeGreenShift * 0.5, wetness, volFogDensity * 0.25);
 	#else

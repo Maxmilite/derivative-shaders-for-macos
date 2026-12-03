@@ -112,9 +112,11 @@ void main() {
 
 	float dither = InterleavedGradientNoiseTemporal(gl_FragCoord.xy);
 
-	vec2 texGradX = dFdx(texcoord);
-	vec2 texGradY = dFdy(texcoord);
-	mat2 texGrad = mat2(texGradX, texGradY);
+	#if defined PARALLAX || ANISOTROPIC_FILTER > 0
+		vec2 texGradX = dFdx(texcoord);
+		vec2 texGradY = dFdy(texcoord);
+		mat2 texGrad = mat2(texGradX, texGradY);
+	#endif
 	#ifdef PARALLAX
 		#define ReadTexture(tex) textureGrad(tex, parallaxCoord, texGradX, texGradY)
 
@@ -188,7 +190,9 @@ void main() {
 	#endif
 	{ albedo *= ReadTexture(tex); }
 
-	if (albedo.a < 0.1) { discard; return; }
+	#ifndef TERRAIN_SOLID
+		if (albedo.a < 0.1) { discard; return; }
+	#endif
 
 	#ifdef WHITE_WORLD
 		albedo.rgb = vec3(1.0);

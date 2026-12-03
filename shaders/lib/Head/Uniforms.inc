@@ -8,10 +8,19 @@ uniform sampler2D colortex4;
 uniform sampler2D colortex5;
 uniform sampler2D colortex6;
 uniform sampler2D colortex7;
+uniform sampler2D colortex8;
+uniform sampler2D colortex9;
+uniform sampler2D colortex10;
+uniform sampler2D colortex11;
+uniform sampler2D colortex12;
+uniform sampler2D colortex13;
+uniform sampler2D colortex14;
 
 uniform sampler2D depthtex0;
 uniform sampler2D depthtex1;
+#ifdef DOF_ENABLED
 uniform sampler2D depthtex2;
+#endif
 
 uniform float frameTime;
 uniform float frameTimeCounter;

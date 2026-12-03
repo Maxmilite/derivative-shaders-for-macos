@@ -43,7 +43,7 @@ void main() {
 
     #if FOCUS_MODE == 0
         //float focus = centerDepthSmooth;
-        float focusDist = texelFetch(colortex5, ivec2(1), 0).a;
+        float focusDist = texelFetch(colortex10, ivec2(1, 0), 0).r;
     #else
         float focus = far * (MANUAL_FOCUS - near) / ((far - near) * MANUAL_FOCUS);
         float focusDist = GetDepthLinear(focus);

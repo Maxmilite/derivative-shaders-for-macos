@@ -1,20 +1,14 @@
 
-/*
-const bool colortex4MipmapEnabled = true;
-*/
-
-layout(location = 0) out vec2 velocityData;
-layout(location = 1) out vec4 temporalData;
-
-/* DRAWBUFFERS:25 */
-
 #include "/lib/Head/Common.inc"
 #include "/lib/Head/Uniforms.inc"
 
-flat in float exposure;
-
-#ifdef DOF_ENABLED
-    flat in float centerDepthSmooth;
+#ifdef MOTION_BLUR
+	layout(location = 0) out vec2 velocityData;
+	layout(location = 1) out vec4 temporalData;
+	/* DRAWBUFFERS:25 */
+#else
+	layout(location = 0) out vec4 temporalData;
+	/* DRAWBUFFERS:5 */
 #endif
 
 //----// FUNCTIONS //-----------------------------------------------------------------------------//
@@ -97,9 +91,6 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 
 	//approximation from SMAA presentation from siggraph 2016
 	vec4 textureCatmullRomFast(in sampler2D tex, in vec2 coord, const float sharpness) {
-		//vec2 screenSize = textureSize(sampler, 0);
-		//vec2 pixelSize = 1.0 / screenSize;
-
 		vec2 position = screenSize * coord;
 		vec2 centerPosition = floor(position - 0.5) + 0.5;
 		vec2 f = position - centerPosition;
@@ -160,7 +151,6 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
         vec3 clipMax = clipAvg + variance * 1.25;
 
         #ifdef TAA_SHARPEN
-            //currentSample = textureSmoothFilter(colortex4, coord).rgb;
             vec3 previousSample = textureCatmullRomFast(colortex5, previousCoord, TAA_SHARPNESS).rgb;
         #else
             vec3 previousSample = texture(colortex5, previousCoord).rgb;
@@ -183,82 +173,42 @@ vec3 GetClosestFragment(in ivec2 texel, in float depth) {
 void main() {
 	#if DEBUG_IN_TEMPORAL
 	#if DEBUG_VIEW == 24
-		temporalData = vec4(1000.0, 0.0, 0.0, 1.0); // format probe: 8bit->1.0, 16F->1000
+		temporalData = vec4(1000.0, 0.0, 0.0, 1.0);
 	#else
-		temporalData = vec4(DebugViewSample(ivec2(gl_FragCoord.xy)), 1.0); // sink = c5
+		temporalData = vec4(DebugViewSample(ivec2(gl_FragCoord.xy)), 1.0);
 	#endif
 		return;
 	#endif
 	ivec2 texel = ivec2(gl_FragCoord.xy);
 	vec2 screenCoord = gl_FragCoord.xy * screenPixelSize;
 
-    float depth = texelFetch(depthtex0, texel, 0).x;
+    #if defined TAA_ENABLED || defined MOTION_BLUR
+        float depth = texelFetch(depthtex0, texel, 0).x;
 
-    #if defined DISTANT_HORIZONS
-        if (depth < 1.0) {
+        vec2 velocity;
+        #if defined DISTANT_HORIZONS
+            if (depth < 1.0) {
+                vec3 closestFragment = GetClosestFragment(texel, depth);
+                velocity = closestFragment.xy - Reproject(closestFragment).xy;
+            } else {
+                vec3 closestFragment = GetClosestFragmentDH(texel, GetDepthDH(texel));
+                velocity = closestFragment.xy - ReprojectDH(closestFragment).xy;
+            }
+        #else
             vec3 closestFragment = GetClosestFragment(texel, depth);
-            velocityData = closestFragment.xy - Reproject(closestFragment).xy;
-        } else {
-            vec3 closestFragment = GetClosestFragmentDH(texel, GetDepthDH(texel));
-            velocityData = closestFragment.xy - ReprojectDH(closestFragment).xy;
-        }
-    #else
-        vec3 closestFragment = GetClosestFragment(texel, depth);
-        velocityData = closestFragment.xy - Reproject(closestFragment).xy;
-    #endif
+            velocity = closestFragment.xy - Reproject(closestFragment).xy;
+        #endif
 
-    vec2 previousCoord = screenCoord - velocityData;
+        #ifdef MOTION_BLUR
+            velocityData = velocity;
+        #endif
+
+        vec2 previousCoord = screenCoord - velocity;
+    #endif
 
     #ifdef TAA_ENABLED
-        temporalData.rgb = clamp16F(TemporalReprojection(screenCoord + taaOffset * 0.5, previousCoord));
+        temporalData = vec4(clamp16F(TemporalReprojection(screenCoord + taaOffset * 0.5, previousCoord)), 1.0);
     #else
-        temporalData.rgb = texelFetch(colortex4, texel, 0).rgb;
-    #endif
-
-    temporalData.a = 0.0;
-    if (texel == ivec2(0)) {
-        // macOS 移植: 自动曝光（AE）原本在 Temporal.vert 里算，但 Apple 驱动上
-        // 顶点着色器 texelFetch 渲染目标恒返回 0（AE 读到全黑 -> 曝光恒定错值），
-        // 且 colortex4 没有 mipmap，texelFetch(..., AUTO_EXPOSURE_LOD) 也无从谈起。
-        // 改为在 FS 的单像素上做：用步进点采样模拟降采样，不依赖 mip；每帧只跑一次。
-        float tileSize = exp2(float(AUTO_EXPOSURE_LOD));
-        ivec2 tileSteps = ivec2(screenSize * rcp(tileSize));
-
-        float logLum = 0.0;
-        float sumWeight = 0.0;
-
-        for (int x = 0; x < tileSteps.x; ++x) {
-            for (int y = 0; y < tileSteps.y; ++y) {
-                // 点采样该 tile 的中心（等效于原作者读 c4 的第 6 级 mip）
-                ivec2 st = clamp(ivec2((vec2(x, y) + 0.5) * tileSize), ivec2(0), ivec2(screenSize) - 1);
-                float luminance = GetLuminance(texelFetch(colortex4, st, 0).rgb);
-
-                float weight = 1.0 - remap(0.25, 0.75, length(vec2(x, y) / tileSteps * 2.0 - 1.0));
-                weight = curve(weight) * 0.9 + 0.1;
-
-                logLum += max(log(luminance), -18.0) * weight;
-                sumWeight += weight;
-            }
-        }
-        logLum /= max(sumWeight, 1.0);
-        float avgExposure = expf(logLum * 0.75);
-
-        #if defined IS_END
-            const float K = 12.0;
-        #else
-            const float K = 19.0;
-        #endif
-        float calibration = exp2(AUTO_EXPOSURE_BIAS) * K * 1e-2;
-        float a = K * 1e-2 * 18.0;
-        float b = a - K * 1e-2 * 0.04;
-        float targetExposure = calibration / (a - b * expf(-avgExposure * rcp(b)));
-
-        // macOS 移植: 本 pass 同时写 c5，Apple 驱动上在同一个 pass 里读回自己写的 c5 拿到的是旧/无效值，
-        // 上一帧曝光无法复用 -> 时间平滑做不了，直接用目标曝光（自适应变成瞬时的）。
-        // 彻底修好需要一个 Temporal 不写的缓冲专门存曝光，见 dev/AUDIT.md。
-        temporalData.a = targetExposure;
-    }
-    #ifdef DOF_ENABLED
-        if (texel == ivec2(1)) temporalData.a = centerDepthSmooth;
+        temporalData = vec4(texelFetch(colortex4, texel, 0).rgb, 1.0);
     #endif
 }

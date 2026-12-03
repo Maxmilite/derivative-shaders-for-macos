@@ -2,15 +2,18 @@
 
 #define IS_OVERWORLD
 
-
 layout(location = 0) out vec4 fogData;
-layout(location = 1) out vec3 sceneData;
+layout(location = 1) out vec4 cloudHistoryForward;
+layout(location = 2) out vec2 cloudMetaForward;
 
+/* RENDERTARGETS: 8,1,12 */
 
 uniform sampler2D shadowtex0;
 uniform sampler2D shadowtex1;
 uniform sampler2D shadowcolor0;
-uniform sampler2D shadowcolor1;
+#ifdef GI_ENABLED
+	uniform sampler2D shadowcolor1;
+#endif
 
 flat in vec3 directIlluminance;
 flat in vec3 skyIlluminance;
@@ -19,74 +22,35 @@ flat in vec3 skyIlluminance;
 #include "/lib/Head/Uniforms.inc"
 #include "/lib/Atmosphere/Atmosphere.glsl"
 
-//----// STRUCTS //-------------------------------------------------------------------------------//
-
-#include "/lib/Head/Mask.inc"
-
 //----// FUNCTIONS //-----------------------------------------------------------------------------//
 
 #include "/lib/Head/Functions.inc"
 
 #include "/lib/Atmosphere/VolumetricFog.glsl"
 
-#include "/lib/Water/WaterFog.glsl"
-
-#include "/lib/Post/DebugView.glsl"
-
 //----// MAIN //----------------------------------------------------------------------------------//
 void main() {
-	ivec2 texel = ivec2(gl_FragCoord.xy);
-	vec2 screenCoord = gl_FragCoord.xy * screenPixelSize;
+	ivec2 halfTexel = ivec2(gl_FragCoord.xy);
 
-	#if DEBUG_IN_COMPOSITE
-	#if DEBUG_VIEW == 25
-		sceneData = vec3(1000.0); // format probe
-		return;
-	#endif
-		sceneData = DebugViewSample(texel); // sink = c4 (c1 会被 flip)
-		return;
-	#endif
+	// Forward half-res cloud history & metadata (alt -> main) to keep even flip parity (0 SwapPass)
+	cloudHistoryForward = texelFetch(colortex1, halfTexel, 0);
+	cloudMetaForward = texelFetch(colortex12, halfTexel, 0).xy;
 
-	vec3 gbuffer7 = texelFetch(colortex7, texel, 0).rgb;
-	int materialIDT = int(gbuffer7.z * 255.0);
-	TranslucentMask materialMaskT = CalculateMasksT(materialIDT);
+	ivec2 fullTexel = clamp(halfTexel * 2, ivec2(0), ivec2(screenSize) - 1);
+	vec2 fullCoord = (vec2(fullTexel) + 0.5) * screenPixelSize;
+	float depth = GetDepth(fullTexel);
 
-	sceneData = texelFetch(colortex4, texel, 0).rgb;
-	if ((materialMaskT.water || materialMaskT.ice) && isEyeInWater == 0) {
-		float depthSoild = GetDepthSoild(texel);
-		vec3 viewPos = ScreenToViewSpace(vec3(screenCoord, GetDepth(texel)));
-		vec3 viewPosSoild = ScreenToViewSpace(vec3(screenCoord, depthSoild));
-
-		#if defined DISTANT_HORIZONS
-			if (depthSoild >= 1.0) {
-				viewPos = ScreenToViewSpaceDH(vec3(screenCoord, GetDepthDH(texel)));
-				viewPosSoild = ScreenToViewSpaceDH(vec3(screenCoord, GetDepthSoildDH(texel)));
-			}
-		#endif
-		vec3 worldDir = mat3(gbufferModelViewInverse) * normalize(viewPos);
-		float LdotV = dot(worldLightVector, worldDir);
-		float skyLightmap = cube(gbuffer7.g);
-		WaterFog(sceneData, materialMaskT, skyLightmap, LdotV, distance(viewPos, viewPosSoild));
-	}
-
-	if (any(greaterThanEqual(screenCoord, vec2(0.5)))) return;
-
-	texel *= 2;
-	screenCoord *= 2.0;
-	float depth = GetDepth(texel);
-
-	vec3 viewPos = ScreenToViewSpaceRaw(vec3(screenCoord, depth));
+	vec3 viewPos = ScreenToViewSpaceRaw(vec3(fullCoord, depth));
 
 	#if defined DISTANT_HORIZONS
-		if (depth >= 1.0) viewPos = ScreenToViewSpaceRawDH(vec3(screenCoord, GetDepthDH(texel)));
+		if (depth >= 1.0) viewPos = ScreenToViewSpaceRawDH(vec3(fullCoord, GetDepthDH(fullTexel)));
 	#endif
 
 	vec3 worldPos = mat3(gbufferModelViewInverse) * viewPos;
 	vec3 worldDir = normalize(worldPos);
-	// worldPos += gbufferModelViewInverse[3].xyz;
 
 	fogData = vec4(0.0, 0.0, 0.0, 1.0);
-	float dither = R1(frameCounter, texelFetch(noisetex, texel & 255, 0).a);
+	float dither = R1(frameCounter, texelFetch(noisetex, fullTexel & 255, 0).a);
 
 	#if defined VOLUMETRIC_FOG || defined VOLUMETRIC_LIGHT
 		if (isEyeInWater == 0) fogData = CalculateVolumetricFog(worldPos, worldDir, dither);
@@ -96,5 +60,3 @@ void main() {
 		if (isEyeInWater == 1) fogData.rgb = UnderwaterVolumetricLight(worldPos, worldDir, dither);
 	#endif
 }
-
-/* DRAWBUFFERS:14 */

@@ -113,6 +113,12 @@ void main() {
 		vec3 screenPos = vec3(screenCoord, depth);
 		vec3 viewPos = ScreenToViewSpace(screenPos);
 		reflectionData = CalculateSpecularReflections(/*sceneData, */normal, screenPos, material, viewPos);
+	} else {
+		#ifdef MC_SPECULAR_MAP
+			reflectionData = vec4(0.0);
+		#else
+			discard;
+		#endif
 	}
 }
 
