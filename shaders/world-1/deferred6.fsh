@@ -56,11 +56,12 @@ vec4 CalculateSpecularReflections(/*inout vec3 color, */in vec3 normal, in vec3 
 	//	bool hit = ScreenSpaceRayTrace(viewPos, rayDir, dither, uint(RAYTRACE_SAMPLES * oneMinus(material.roughness)), screenPos);
 	//#endif
 
-	// vec3 reflection = hit ? textureLod(colortex4, screenPos.xy * screenPixelSize, int(8.0 * sqrt(material.roughness))).rgb : vec3(0.0);
-	vec3 reflection = hit ? texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb : vec3(0.0);
+	ivec2 hitTexel = clamp(ivec2(screenPos.xy), ivec2(0), ivec2(screenSize) - 1);
+	vec3 reflection = hit ? texelFetch(colortex4, hitTexel, 0).rgb : vec3(0.0);
+	if (any(isnan(reflection)) || any(isinf(reflection))) reflection = vec3(0.0);
 
-	vec3 reflectViewPos = ScreenToViewSpace(vec3(screenPos.xy * screenPixelSize, GetDepthFix(ivec2(screenPos.xy))));
-	float rDist = distance(reflectViewPos, viewPos);
+	vec3 reflectViewPos = ScreenToViewSpace(vec3(vec2(hitTexel) * screenPixelSize, GetDepthFix(hitTexel)));
+	float rDist = hit ? distance(reflectViewPos, viewPos) : far;
 
 	//reflection /= compositeOutputFactor;
 	NetherFog(reflection, rDist);

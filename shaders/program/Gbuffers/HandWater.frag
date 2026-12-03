@@ -47,7 +47,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	vec3 rayDir = reflect(viewDir, normal);
 
 	float NdotL = dot(normal, rayDir);
-	if (NdotL < 1e-6) return vec4(0.0);
+	if (NdotL < 1e-6) return vec4(0.0, 0.0, 0.0, 1.0);
 
 	//float dither = BlueNoiseTemporal(0.447213595);
 	float dither = InterleavedGradientNoiseTemporal(gl_FragCoord.xy);
@@ -60,10 +60,11 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	//	bool hit = ScreenSpaceRayTrace(viewPos, rayDir, dither, RAYTRACE_SAMPLES, screenPos);
 	//#endif
 
+	ivec2 hitTexel = clamp(ivec2(screenPos.xy), ivec2(0), ivec2(screenSize) - 1);
 	vec3 reflection = vec3(0.0);
 
 	if (hit) {
-		reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+		reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 	}
 	#if defined IS_OVERWORLD
 		else if (skylight > 1e-3) {
@@ -94,6 +95,8 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 			reflection *= NdotU;
 		}
 	#endif
+
+	if (any(isnan(reflection)) || any(isinf(reflection))) reflection = vec3(0.0);
 
 	float specular;
 	if (isEyeInWater == 1) { // 全反射

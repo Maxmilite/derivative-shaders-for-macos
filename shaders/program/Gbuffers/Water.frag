@@ -89,7 +89,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	vec3 rayDir = reflect(viewDir, normal);
 
 	float NdotL = dot(normal, rayDir);
-	if (NdotL < 1e-6) return vec4(0.0);
+	if (NdotL < 1e-6) return vec4(0.0, 0.0, 0.0, 1.0);
 
 	//float dither = BlueNoiseTemporal(0.447213595);
 	float dither = InterleavedGradientNoiseTemporal(gl_FragCoord.xy);
@@ -102,10 +102,14 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 	//	bool hit = ScreenSpaceRayTrace(viewPos, rayDir, dither, RAYTRACE_SAMPLES, screenPos);
 	//#endif
 
-	vec3 reflection;
+	ivec2 hitTexel = clamp(ivec2(screenPos.xy), ivec2(0), ivec2(screenSize) - 1);
+	vec3 reflection = vec3(0.0);
 	if (materialIDs == 17u) {
 		#ifdef REAL_SKY_REFLECTION
 			if (isEyeInWater == 0) {
+				if (hit) {
+					reflection = texelFetch(colortex4, hitTexel, 0).rgb;
+				}
 				if (skylight > 1e-3) {
 					vec3 rayDirWorld = mat3(gbufferModelViewInverse) * rayDir;
 					float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
@@ -115,15 +119,15 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 					vec3 sunmoon = RenderSunReflection(rayDirWorld, worldSunVector);
 					sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
 
-					reflection = hit ? texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb : skyboxData.rgb * skylight * NdotU;
+					if (!hit) reflection = skyboxData.rgb * skylight * NdotU;
 					reflection += sunmoon * skyboxData.a * skylight * AtmosphereAbsorption(rayDirWorld, AtmosphereExtent);
 				}
 			} else {
-				reflection = hit ? texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb : vec3(0.05, 0.7, 1.0) * 0.3;
+				reflection = hit ? texelFetch(colortex4, hitTexel, 0).rgb : vec3(0.05, 0.7, 1.0) * 0.3;
 			}
 		#else
 			if (hit) {
-				reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+				reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 			}
 			#if defined IS_OVERWORLD
 				else if (skylight > 1e-3) {
@@ -132,12 +136,13 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 						float NdotU = saturate((dot(normal, gbufferModelView[1].xyz) + 0.7) * 2.0) * 0.75 + 0.25;
 						//float tileSize = floor(min(viewWidth * rcp(3.0), viewHeight * 0.5)) * 0.25;
 						vec4 skyboxData = texture(colortex13, ProjectSky(rayDirWorld) + vec2(0.0, 0.5));
-
-						// vec3 sunmoon = RenderSunReflection(rayDirWorld, worldSunVector);
-						// sunmoon += RenderMoonReflection(rayDirWorld, worldSunVector);
-
-						// skyboxData.rgb += sunmoon * skyboxData.a * AtmosphereAbsorption(rayDirWorld, AtmosphereExtent);
 						reflection = skyboxData.rgb * skylight * NdotU;
+
+						// Crisp sun/moon glint on sharp wave crests (automatically tinted at sunset/night)
+						float glintCos = max0(dot(rayDirWorld, worldLightVector));
+						float glint = pow(glintCos, 160.0) * 16.0 + pow(glintCos, 28.0) * 0.35;
+						vec3 directIllum = texelFetch(colortex13, ivec2(skyCaptureRes.x, 0), 0).rgb;
+						reflection += directIllum * glint * skylight * oneMinus(wetness * 0.85);
 					} else {
 						reflection = vec3(0.05, 0.7, 1.0) * 0.25 * (timeNoon + timeMidnight * NIGHT_BRIGHTNESS);
 					}
@@ -165,7 +170,7 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 		#endif
 	} else {
 		if (hit) {
-			reflection = texelFetch(colortex4, ivec2(screenPos.xy), 0).rgb;
+			reflection = texelFetch(colortex4, hitTexel, 0).rgb;
 		}
 		#if defined IS_OVERWORLD
 			else if (skylight > 1e-3) {
@@ -197,6 +202,8 @@ vec4 CalculateSpecularReflections(in vec3 normal, in float skylight, in vec3 vie
 			}
 		#endif
 	}
+
+	if (any(isnan(reflection)) || any(isinf(reflection))) reflection = vec3(0.0);
 
 	float specular;
 	if (isEyeInWater == 1) { // 全反射

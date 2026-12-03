@@ -10,12 +10,18 @@
 bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
     float maxLength = 1.0 / steps;
     float minLength = length(screenPixelSize);
+    ivec2 maxTexel = ivec2(screenSize) - 1;
 
     vec3 position = ViewToScreenSpace(viewDir * abs(viewPos.z) + viewPos);
-    vec3 screenDir = normalize(position - rayPos);
-    float stepWeight = 1.0 / abs(screenDir.z);
+    vec3 delta = position - rayPos;
+    float deltaLenSq = dot(delta, delta);
+    if (!(deltaLenSq > 1e-12)) return false;
+    vec3 screenDir = delta * inversesqrt(deltaLenSq);
+    float stepWeight = 1.0 / max(abs(screenDir.z), 1e-6);
 
-    float stepLength = minOf((step(0.0, screenDir) - rayPos) / screenDir) * rcp(steps);
+    vec3 safeDir = mix(screenDir, vec3(1e-6), lessThan(abs(screenDir), vec3(1e-6)));
+    float stepLength = minOf((step(0.0, safeDir) - rayPos) / safeDir) * rcp(steps);
+    if (!(stepLength >= 0.0 && stepLength < 1e4)) return false;
 
     screenDir.xy *= screenSize;
     rayPos.xy *= screenSize;
@@ -30,11 +36,11 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
     #endif
 	bool hit = false;
 
-    float depth = texelFetch(depthtex1, ivec2(rayPos.xy), 0).x;
+    if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
+    float depth = texelFetch(depthtex1, clamp(ivec2(rayPos.xy), ivec2(0), maxTexel), 0).x;
 
     for (uint i = 0u; i < steps; ++i) {
-        if (clamp(rayPos.xy, vec2(0.0), screenSize) != rayPos.xy) return false;
-        // if (clamp(rayPos.xy, vec2(0.0), screenSize) != rayPos.xy) break;
+        if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
         if (rayPos.z >= 1.0) {
             #ifdef REAL_SKY_REFLECTION
                 hitSky = true;
@@ -44,13 +50,10 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
 
         stepLength = abs(depth - rayPos.z) * stepWeight;
         rayPos += screenDir * clamp(stepLength, minLength, maxLength);
+        if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
 
-        depth = texelFetch(depthtex1, ivec2(rayPos.xy), 0).x;
+        depth = texelFetch(depthtex1, clamp(ivec2(rayPos.xy), ivec2(0), maxTexel), 0).x;
 
-        //if (depth < rayPos.z) {
-        //    float linearSample = ScreenToViewSpace(depth);
-        //    float currentDepth = ScreenToViewSpace(rayPos.z);
-        //    if (abs(linearSample - currentDepth) / currentDepth < 0.2) {
         if (depth < rayPos.z && abs(depthTolerance - (rayPos.z - depth)) < depthTolerance) {
 			hit = true;
 			break;
@@ -59,15 +62,15 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
 
 	if (!hit) return false;
 
-    rayStep = screenDir * stepLength;
+    rayStep = screenDir * clamp(stepLength, minLength, maxLength);
 
     #ifdef RAYTRACE_REFINEMENT
         for (uint i = 0u; i < RAYTRACE_REFINEMENT_STEPS; ++i) {
-            if (clamp(rayPos.xy, vec2(0.0), screenSize) != rayPos.xy) break;
+            if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) break;
 
             rayStep *= 0.5;
 
-            depth = texelFetch(depthtex1, ivec2(rayPos.xy), 0).x;
+            depth = texelFetch(depthtex1, clamp(ivec2(rayPos.xy), ivec2(0), maxTexel), 0).x;
 
             if (depth < rayPos.z && abs(depthTolerance - (rayPos.z - depth)) < depthTolerance) {
                 rayPos -= rayStep;
@@ -76,6 +79,8 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
             }
         }
     #endif
+
+    if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
 
     #ifdef REAL_SKY_REFLECTION
         return depth - isEyeInWater >= 1.0 && hitSky; // Real sky reflection
@@ -88,12 +93,18 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
     bool ScreenSpaceRayTraceDH(in vec3 viewPos, in vec3 viewDir, in float dither, in uint steps, inout vec3 rayPos) {
         float maxLength = 1.0 / steps;
         float minLength = length(screenPixelSize);
+        ivec2 maxTexel = ivec2(screenSize) - 1;
 
         vec3 position = ViewToScreenSpaceDH(viewDir * abs(viewPos.z) + viewPos);
-        vec3 screenDir = normalize(position - rayPos);
-        float stepWeight = 1.0 / abs(screenDir.z);
+        vec3 delta = position - rayPos;
+        float deltaLenSq = dot(delta, delta);
+        if (!(deltaLenSq > 1e-12)) return false;
+        vec3 screenDir = delta * inversesqrt(deltaLenSq);
+        float stepWeight = 1.0 / max(abs(screenDir.z), 1e-6);
 
-        float stepLength = minOf((step(0.0, screenDir) - rayPos) / screenDir) * rcp(steps);
+        vec3 safeDir = mix(screenDir, vec3(1e-6), lessThan(abs(screenDir), vec3(1e-6)));
+        float stepLength = minOf((step(0.0, safeDir) - rayPos) / safeDir) * rcp(steps);
+        if (!(stepLength >= 0.0 && stepLength < 1e4)) return false;
 
         screenDir.xy *= screenSize;
         rayPos.xy *= screenSize;
@@ -108,11 +119,11 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
         #endif
         bool hit = false;
 
-        float depth = texelFetch(dhDepthTex1, ivec2(rayPos.xy), 0).x;
+        if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
+        float depth = texelFetch(dhDepthTex1, clamp(ivec2(rayPos.xy), ivec2(0), maxTexel), 0).x;
 
         for (uint i = 0u; i < steps; ++i) {
-            if (clamp(rayPos.xy, vec2(0.0), screenSize) != rayPos.xy) return false;
-            // if (clamp(rayPos.xy, vec2(0.0), screenSize) != rayPos.xy) break;
+            if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
             if (rayPos.z >= 1.0) {
                 #ifdef REAL_SKY_REFLECTION
                     hitSky = true;
@@ -122,13 +133,10 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
 
             stepLength = abs(depth - rayPos.z) * stepWeight;
             rayPos += screenDir * clamp(stepLength, minLength, maxLength);
+            if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
 
-            depth = texelFetch(dhDepthTex1, ivec2(rayPos.xy), 0).x;
+            depth = texelFetch(dhDepthTex1, clamp(ivec2(rayPos.xy), ivec2(0), maxTexel), 0).x;
 
-            //if (depth < rayPos.z) {
-            //    float linearSample = ScreenToViewSpace(depth);
-            //    float currentDepth = ScreenToViewSpace(rayPos.z);
-            //    if (abs(linearSample - currentDepth) / currentDepth < 0.2) {
             if (depth < rayPos.z && abs(depthTolerance - (rayPos.z - depth)) < depthTolerance) {
                 hit = true;
                 break;
@@ -137,15 +145,15 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
 
         if (!hit) return false;
 
-        rayStep = screenDir * stepLength;
+        rayStep = screenDir * clamp(stepLength, minLength, maxLength);
 
         #ifdef RAYTRACE_REFINEMENT
             for (uint i = 0u; i < RAYTRACE_REFINEMENT_STEPS; ++i) {
-                if (clamp(rayPos.xy, vec2(0.0), screenSize) != rayPos.xy) break;
+                if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) break;
 
                 rayStep *= 0.5;
 
-                depth = texelFetch(dhDepthTex1, ivec2(rayPos.xy), 0).x;
+                depth = texelFetch(dhDepthTex1, clamp(ivec2(rayPos.xy), ivec2(0), maxTexel), 0).x;
 
                 if (depth < rayPos.z && abs(depthTolerance - (rayPos.z - depth)) < depthTolerance) {
                     rayPos -= rayStep;
@@ -154,6 +162,8 @@ bool ScreenSpaceRayTrace(in vec3 viewPos, in vec3 viewDir, in float dither, in u
                 }
             }
         #endif
+
+        if (!(rayPos.x >= 0.0 && rayPos.x < screenSize.x && rayPos.y >= 0.0 && rayPos.y < screenSize.y)) return false;
 
         #ifdef REAL_SKY_REFLECTION
             return depth - isEyeInWater >= 1.0 && hitSky; // Real sky reflection

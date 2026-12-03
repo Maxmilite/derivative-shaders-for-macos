@@ -236,11 +236,28 @@ void main() {
 		#endif
 
 		#ifdef BORDER_FOG
-			float density = 1.0 - exp2(-sqr(pow4(length(worldPosFog.xz) * eyeSkylightFix / far)) * 8.0);
+			// Bliss-style seamless horizon & chunk-border blend:
+			// Reaches 1.0 one full chunk (~20 blocks) inside `far` so the outermost loaded ocean/terrain
+			// chunks dissolve completely into the continuous horizon sky before the world cutoff.
+			float horizDist = length(worldPosFog.xz);
+			float safeFar = max(far, 32.0);
+			float borderRatio = horizDist / safeFar;
+			float edgeEnd = clamp(1.0 - 20.0 / safeFar, 0.78, 0.92);
+			float edgeStart = clamp(edgeEnd - 0.28 * (5.0 / max(BORDER_FOG_FALLOFF, 0.5)), 0.35, edgeEnd - 0.10);
+			float aerialHaze = smoothstep(0.42, edgeEnd, borderRatio) * 0.08;
+			float borderEdge = smoothstep(edgeStart, edgeEnd, borderRatio);
+			borderEdge = borderEdge * borderEdge * (3.0 - 2.0 * borderEdge);
+			float density = saturate(max(aerialHaze, borderEdge)) * eyeSkylightFix;
 
-			density *= oneMinus(saturate(worldDirFog.y * 3.0));
-
-			vec3 skyRadiance = texture(colortex13, ProjectSky(worldDirFog)).rgb;
+			vec2 skyCoord = ProjectSky(worldDirFog);
+			vec3 skyRadiance = texture(colortex13, skyCoord).rgb;
+			// Match solar corona across the low ocean horizon at sunrise/sunset without bleeding through tall peaks
+			if (borderEdge > 1e-3 && worldDirFog.y < 0.03 && dot(worldDirFog, worldSunVector) > 0.7) {
+				vec3 sunTrans = texture(colortex14, skyCoord).rgb;
+				if (maxOf(sunTrans) > 1e-4) {
+					skyRadiance += RenderSun(worldDirFog, worldSunVector) * sunTrans * smoothstep(0.03, 0.0, worldDirFog.y);
+				}
+			}
 			sceneData = mix(sceneData, skyRadiance, density);
 		#endif
 	}

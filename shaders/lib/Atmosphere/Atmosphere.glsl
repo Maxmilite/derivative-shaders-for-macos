@@ -401,7 +401,7 @@ vec4 GetScatteringTextureUvwzFromRMuMuSNu(
 
         // Distance to the horizon.
         float rho = SafeSqrt(r * r - atmosphere_bottom_radius_sq);
-        float u_r = GetTextureCoordFromUnitRange(rho / H, SCATTERING_TEXTURE_R_SIZE);
+        float u_r = GetTextureCoordFromUnitRange(saturate(rho / H), SCATTERING_TEXTURE_R_SIZE);
 
         // Discriminant of the quadratic equation for the intersections of the ray
         // (r,mu) with the ground (see RayIntersectsGround).
@@ -415,15 +415,18 @@ vec4 GetScatteringTextureUvwzFromRMuMuSNu(
             float d = -r_mu - SafeSqrt(discriminant);
             float d_min = r - atmosphere_bottom_radius;
             float d_max = rho;
-            u_mu = 0.5 - 0.5 * GetTextureCoordFromUnitRange(d_max == d_min ? 0.0 : (d - d_min) / (d_max - d_min), SCATTERING_TEXTURE_MU_SIZE * 0.5);
+            float x_mu = d_max == d_min ? 0.0 : saturate((d - d_min) / (d_max - d_min));
+            u_mu = 0.5 - 0.5 * GetTextureCoordFromUnitRange(x_mu, SCATTERING_TEXTURE_MU_SIZE * 0.5);
         }else{
             // Distance to the top atmosphere boundary for the ray (r,mu), and its
             // minimum and maximum values over all mu - obtained for (r,1) and
-            // (r,mu_horizon).
+            // (r,mu_horizon). Clamp to [0, 1] so GL_REPEAT on colortex4 never wraps
+            // sub-horizon rays (u_mu > 1.0) into the dark nadir ground half of the LUT.
             float d = -r_mu + SafeSqrt(discriminant + H * H);
             float d_min = atmosphere_top_radius - r;
             float d_max = rho + H;
-            u_mu = 0.5 + 0.5 * GetTextureCoordFromUnitRange((d - d_min) / (d_max - d_min), SCATTERING_TEXTURE_MU_SIZE * 0.5);
+            float x_mu = saturate((d - d_min) / (d_max - d_min));
+            u_mu = 0.5 + 0.5 * GetTextureCoordFromUnitRange(x_mu, SCATTERING_TEXTURE_MU_SIZE * 0.5);
         }
 
         float d = DistanceToTopAtmosphereBoundary(atmosphere_bottom_radius, mu_s);
@@ -436,8 +439,8 @@ vec4 GetScatteringTextureUvwzFromRMuMuSNu(
         // thus a = A), equal to 1 for mu_s = 1 (because then d = d_min and thus
         // a = 0), and with a large slope around mu_s = 0, to get more texture 
         // samples near the horizon.
-        float u_mu_s = GetTextureCoordFromUnitRange(max0(1.0 - a / A) / (1.0 + a), SCATTERING_TEXTURE_MU_S_SIZE);
-        float u_nu = nu * 0.5 + 0.5;
+        float u_mu_s = GetTextureCoordFromUnitRange(saturate(max0(1.0 - a / A) / (1.0 + a)), SCATTERING_TEXTURE_MU_S_SIZE);
+        float u_nu = saturate(nu * 0.5 + 0.5);
         return vec4(u_nu, u_mu_s, u_mu, u_r);
 }
 
@@ -528,18 +531,11 @@ vec3 GetSkyRadiance(
         float mu_s = dot(camera, sun_direction) / r;
         float nu = dot(view_ray, sun_direction);
 
-        bool ray_r_mu_intersects_ground = RayIntersectsGround(r, mu);
-
-        transmittance = ray_r_mu_intersects_ground ? vec3(0.0) : GetTransmittanceToTopAtmosphereBoundary(r, mu);
-
-        vec3 sun_single_mie_scattering;
-        vec3 sun_scattering;
-
-        vec3 moon_single_mie_scattering;
-        vec3 moon_scattering;
-
         vec3 groundDiffuse = vec3(0.0);
         #ifdef SKY_GROUND
+            bool ray_r_mu_intersects_ground = RayIntersectsGround(r, mu);
+            transmittance = ray_r_mu_intersects_ground ? vec3(0.0) : GetTransmittanceToTopAtmosphereBoundary(r, mu);
+
             if (ray_r_mu_intersects_ground) {
                 vec3 planet_surface = camera + view_ray * DistanceToBottomAtmosphereBoundary(r, mu);
 
@@ -556,8 +552,21 @@ vec3 GetSkyRadiance(
                 groundDiffuse = mix(sky_irradiance * 0.1, sun_irradiance * 0.01, wetness * 0.7) * surface_transmittance;
             }
         #else
-            ray_r_mu_intersects_ground = false;
+            bool ray_r_mu_intersects_ground = false;
+            // Smoothly fade sun/moon disc transmittance just below the flat horizon instead of
+            // hard-clipping at mu_horizon (-0.0183), and soft-floor scattering elevation above 0
+            // so Minecraft's lower hemisphere seamlessly continues the horizon haze without a
+            // dark blue (daytime) or dark crimson (sunset) seam.
+            float horizonTrans = smoothstep(-0.025, 0.008, mu);
+            mu = 0.5 * (mu + sqrt(mu * mu + 0.0009));
+            transmittance = GetTransmittanceToTopAtmosphereBoundary(r, mu) * horizonTrans;
         #endif
+
+        vec3 sun_single_mie_scattering;
+        vec3 sun_scattering;
+
+        vec3 moon_single_mie_scattering;
+        vec3 moon_scattering;
 
         sun_scattering = GetCombinedScattering(atmosphere, r, mu, mu_s, nu, ray_r_mu_intersects_ground, sun_single_mie_scattering);
         moon_scattering = GetCombinedScattering(atmosphere, r, mu, -mu_s, -nu, ray_r_mu_intersects_ground, moon_single_mie_scattering);
@@ -757,27 +766,38 @@ vec3 GetSunAndSkyIrradiance(
 #define coneAngleToSolidAngle(x) (TAU * oneMinus(cos(x)))
 
 vec3 RenderSun(in vec3 worldDir, in vec3 sunVector) {
-	//const float sunRadius = 1392082.56;
-	//const float sunDist = 149.6e6;
-
-	//const float sunAngularRadius = sunRadius / sunDist * 0.5;
-	// const float sunAngularRadius = 1e-2;
-
-	//const vec3 sunIlluminance = vec3(1.0, 0.973, 0.961) * 126.6e3;
 	vec3 sunIlluminance = vec3(1.026186824, 0.9881671071, 1.015787125) * 126.6e3;
 
+    float sunVisibility = smoothstep(-0.06, 0.04, sunVector.y);
     float cosTheta = dot(worldDir, sunVector);
-    float centerToEdge = saturate(fastAcos(cosTheta) / sun_angular_radius);
-    if (cosTheta < cos(sun_angular_radius)) return vec3(0.0);
+    if (sunVisibility <= 0.0 || cosTheta < 0.25) return vec3(0.0);
 
-	vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
+    float angle = fastAcos(clamp(cosTheta, -1.0, 1.0));
 
-    vec3 factor = pow(vec3(1.0 - centerToEdge * centerToEdge), alpha * 0.5);
-    vec3 finalLuminance = sunIlluminance / coneAngleToSolidAngle(sun_angular_radius) * factor;
+    // Soft analytical solar corona so the sun looks radiant even when BLOOM_ENABLED is off.
+    // Smoothly faded to exact 0 well before cosTheta = 0.25 and when the sun is below the horizon,
+    // preventing midnight AutoExposure from amplifying the corona tail into a sharp sky cutoff.
+    #ifdef BLOOM_ENABLED
+        float haloScale = 0.25;
+    #else
+        float haloScale = 1.0;
+    #endif
+    float coronaFade = smoothstep(0.25, 0.70, cosTheta) * sunVisibility;
+    float corona = exp(-angle * 28.0) * 18.0 + exp(-angle * 10.0) * 2.2 + exp(-angle * 3.5) * 0.25;
+    vec3 result = vec3(1.05, 0.96, 0.84) * corona * haloScale * coronaFade;
 
-	//float visibility = curve(saturate(worldDir.y * 30.0));
+    // Anti-aliased solar disc (~1.0 deg angular radius) with physical limb darkening
+    const float discRadius = 0.0175;
+    if (angle < discRadius * 1.15) {
+        float centerToEdge = saturate(angle / discRadius);
+        float discEdge = smoothstep(discRadius * 1.12, discRadius * 0.88, angle);
+        vec3 alpha = vec3(0.429, 0.522, 0.614); // for AP1 primaries
+        vec3 factor = pow(vec3(max(1.0 - centerToEdge * centerToEdge, 1e-4)), alpha * 0.5);
+        vec3 discLum = sunIlluminance / coneAngleToSolidAngle(discRadius) * factor;
+        result += min(discLum, 5e3) * discEdge * sunVisibility;
+    }
 
-    return min(finalLuminance, 1e4);
+    return result;
 }
 
 vec3 RenderSunReflection(in vec3 worldDir, in vec3 sunVector) {
@@ -807,13 +827,15 @@ vec3 RenderMoonReflection(in vec3 worldDir, in vec3 sunVector) {
 }
 
 vec3 RenderStars(in vec3 worldDir) {
+	// Hide stars below the horizon and fade naturally through horizon haze & twilight
+	float visibility = smoothstep(0.0, 0.14, worldDir.y) * smoothstep(0.14, -0.04, worldSunVector.y);
+	if (visibility <= 0.0) return vec3(0.0);
+
 	float scale = 256.0;
 	float coverage = 0.1 * STARS_COVERAGE;
 	float maxLuminance = 0.6 * STARS_INTENSITY;
 	float minTemperature = 4000.0;
 	float maxTemperature = 8000.0;
-
-	//float visibility = curve(saturate(worldDir.y));
 
 	float cosine = worldSunVector.z;
 	vec3 axis = cross(worldSunVector, vec3(0.0, 0.0, 1.0));
@@ -831,5 +853,5 @@ vec3 RenderStars(in vec3 worldDir) {
 	hash.y = 2.0 * hash.y - 4.0 * hash.y * hash.y + 3.0 * hash.y * hash.y * hash.y;
 
 	float cov = remap(oneMinus(coverage), 1.0, hash.x);
-	return maxLuminance * remap(0.25, 0.0, r) * cov * cov * Blackbody(mix(minTemperature, maxTemperature, hash.y));
+	return maxLuminance * visibility * remap(0.25, 0.0, r) * cov * cov * Blackbody(mix(minTemperature, maxTemperature, hash.y));
 }

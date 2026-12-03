@@ -29,11 +29,13 @@ void main() {
 					vec2 uv = (vec2(float(x), float(y)) + 0.5) * invGrid;
 					ivec2 st = clamp(ivec2(uv * screenSize), ivec2(0), maxTexel);
 					float luminance = GetLuminance(texelFetch(colortex4, st, 0).rgb);
+					if (isnan(luminance) || isinf(luminance)) luminance = 0.0;
+					luminance = clamp(luminance, 1e-10, 65535.0);
 
 					float weight = 1.0 - remap(0.25, 0.75, length(uv * 2.0 - 1.0));
 					weight = curve(weight) * 0.9 + 0.1;
 
-					logLum += max(log(max(luminance, 1e-10)), -18.0) * weight;
+					logLum += max(log(luminance), -18.0) * weight;
 					sumWeight += weight;
 				}
 			}

@@ -76,6 +76,10 @@ option.REFRACTIVE_DISPERSION=§6Refraction Dispersion
 
 #--# Water #-------------------------------------------------------------------#
 
+option.WATER_WAVE_STYLE=§bWater Wave Style
+value.WATER_WAVE_STYLE.0=Classic Fast (Derivative)
+value.WATER_WAVE_STYLE.1=SEUS Sharp (Simplex)
+option.WATER_WAVE_STYLE.comment=Choose water wave algorithm: Classic Fast uses the original 3-octave smooth waves (best FPS); SEUS Sharp uses analytic Simplex trochoidal ripples (sharper crests, higher GPU cost).
 option.WATER_WAVE_HEIGHT=Water Wave Height
 option.WATER_WATER_WAVE_SPEED=Water Wave Speed
 option.WATER_FOG_DENSITY=Water Fog Density

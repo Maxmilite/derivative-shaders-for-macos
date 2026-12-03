@@ -271,23 +271,30 @@ void main() {
 		vec3 color = taaSample.rgb;
 		#if RENDER_SCALE < 100 && defined CAS_ENABLED
 		{
-			// Run FidelityFX CAS at render-scale resolution (2.2x-4x fewer pixels than Final.glsl)
-			// so Final.glsl reduces to a single hardware bilinear upscale at native Retina resolution.
+			// Run FidelityFX CAS at render-scale resolution in perceptual Reinhard-compressed space
+			// so HDR peaks (sun disc, torches, glowstone) never produce negative-weight black rings.
 			ivec2 maxTexel = ivec2(screenSize) - 1;
 			vec3 b = texelFetch(colortex5, clamp(texel + ivec2( 0, -1), ivec2(0), maxTexel), 0).rgb;
 			vec3 d = texelFetch(colortex5, clamp(texel + ivec2(-1,  0), ivec2(0), maxTexel), 0).rgb;
 			vec3 f = texelFetch(colortex5, clamp(texel + ivec2( 1,  0), ivec2(0), maxTexel), 0).rgb;
 			vec3 h = texelFetch(colortex5, clamp(texel + ivec2( 0,  1), ivec2(0), maxTexel), 0).rgb;
-			float lE = GetLuminance(color) * exposure; lE /= (1.0 + lE);
-			float lB = GetLuminance(b)     * exposure; lB /= (1.0 + lB);
-			float lD = GetLuminance(d)     * exposure; lD /= (1.0 + lD);
-			float lF = GetLuminance(f)     * exposure; lF /= (1.0 + lF);
-			float lH = GetLuminance(h)     * exposure; lH /= (1.0 + lH);
+			vec3 eE = max0(color * exposure); vec3 rE = eE / (1.0 + eE);
+			vec3 eB = max0(b     * exposure); vec3 rB = eB / (1.0 + eB);
+			vec3 eD = max0(d     * exposure); vec3 rD = eD / (1.0 + eD);
+			vec3 eF = max0(f     * exposure); vec3 rF = eF / (1.0 + eF);
+			vec3 eH = max0(h     * exposure); vec3 rH = eH / (1.0 + eH);
+			float lE = GetLuminance(rE);
+			float lB = GetLuminance(rB);
+			float lD = GetLuminance(rD);
+			float lF = GetLuminance(rF);
+			float lH = GetLuminance(rH);
 			float minL = min(lE, min(min(lB, lD), min(lF, lH)));
 			float maxL = max(lE, max(max(lB, lD), max(lF, lH)));
-			float sharpAmt = sqrt(min(1.0 - maxL, minL) / max(maxL, 1e-5));
+			float sharpAmt = sqrt(max0(min(1.0 - maxL, minL)) / max(maxL, 1e-5));
 			float w = sharpAmt * mix(-0.125, -0.2, CAS_STRENGTH);
-			color = max0(((b + d + f + h) * w + color) / (4.0 * w + 1.0));
+			vec3 rSharp = clamp(((rB + rD + rF + rH) * w + rE) / (4.0 * w + 1.0), vec3(0.0), vec3(0.9999));
+			vec3 ratio = mix(vec3(1.0), clamp(rSharp / max(rE, vec3(1e-5)), vec3(0.65), vec3(1.5)), step(vec3(1e-5), rE));
+			color *= ratio;
 		}
 		#endif
 	#endif
